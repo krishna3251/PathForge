@@ -1,0 +1,22 @@
+import { build } from "esbuild-wasm";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
+const { outputFiles } = await build({
+  entryPoints: ["lab/app.js"],
+  bundle: true,
+  write: false,
+  format: "iife",
+  target: "es2022",
+  minify: true,
+  legalComments: "inline",
+  loader: { ".glb": "binary" },
+});
+const template = await readFile("lab/index.html", "utf8");
+const license = await readFile("node_modules/three/LICENSE", "utf8");
+const html = template.replace(
+  "<!-- APP -->",
+  () =>
+    `<!-- ${license} --><script>${outputFiles[0].text.replace(/<\/script/gi, "<\\/script")}</script>`,
+);
+await mkdir("generated", { recursive: true });
+await writeFile("generated/PathForge.html", html);
+console.log("Open generated/PathForge.html in a WebGL 2 browser");

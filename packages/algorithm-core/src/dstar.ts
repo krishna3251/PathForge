@@ -73,7 +73,7 @@ export class DStarLite {
         this.update(i);
     }
   }
-  plan() {
+  plan(onExpand?: (id: number) => void) {
     let expanded = 0;
     while (this.open.size) {
       const top = this.open.peek()!;
@@ -94,6 +94,7 @@ export class DStarLite {
         continue;
       }
       expanded++;
+      onExpand?.(u);
       if (this.g[u] > this.rhs[u]) this.g[u] = this.rhs[u];
       else {
         this.g[u] = Infinity;

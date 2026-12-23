@@ -1,0 +1,85 @@
+import { alpineWorld, gridFromWorld } from "./world.js";
+import { DStarLite } from "./dstar.js";
+import { algorithms, search } from "./search.js";
+import { Grid } from "./grid.js";
+import type { Weather } from "./region.js";
+
+// This scene corresponds to the shipped Blender model. All planners share one grid.
+export class Lab {
+  readonly world = alpineWorld(33, 42, 2);
+  private base = gridFromWorld(this.world);
+  private grid = this.base;
+  private agent = new DStarLite(this.base, this.world.start, this.world.goal);
+  readonly blocks = new Set<number>();
+  weather: Weather = "clear";
+  spent = 0;
+  moves = 0;
+  get position() {
+    return this.agent.position;
+  }
+  get arrived() {
+    return this.position === this.world.goal;
+  }
+  canEdit(id: number) {
+    return (
+      !!this.base.cost(id) &&
+      id !== this.position &&
+      id !== this.world.goal &&
+      id !== this.world.start
+    );
+  }
+  toggle(id: number) {
+    if (!this.canEdit(id)) return false;
+    if (!this.blocks.delete(id)) this.blocks.add(id);
+    this.apply(this.weather);
+    return true;
+  }
+  clear() {
+    this.blocks.clear();
+    this.apply(this.weather);
+  }
+  apply(weather: Weather) {
+    const strength = { clear: 0, rain: 1, storm: 2 }[weather];
+    const { tiles, size, uphill } = this.world;
+    const rows = Array.from({ length: size }, (_, y) =>
+      Array.from({ length: size }, (_, x) => {
+        const id = y * size + x,
+          base = this.base.cost(id);
+        if (!base || this.blocks.has(id)) return 0;
+        const charge = {
+          grass: 2,
+          forest: 1,
+          road: 1,
+          bridge: 3,
+          mountain: 0,
+          water: 0,
+        };
+        return base + strength * charge[tiles[id].kind];
+      }),
+    );
+    this.grid = new Grid(
+      rows,
+      tiles.map((t) => t.height),
+      uphill,
+    );
+    this.agent.replace(this.grid);
+    this.weather = weather;
+  }
+  compare() {
+    const order: number[] = [];
+    const r = this.agent.plan((id) => order.push(id));
+    const results = algorithms.map((key) => {
+      const s = search(this.grid, this.position, this.world.goal, key);
+      return { key, path: s.path, cost: s.pathCost, order: s.order };
+    });
+    if (r.cost !== results.find((s) => s.key === "dijkstra")!.cost)
+      throw Error("Route mismatch");
+    return [{ key: "dstar", path: r.path, cost: r.cost, order }, ...results];
+  }
+  move(to: number) {
+    const cost = this.grid.stepCost(this.position, to);
+    this.agent.move(to);
+    this.spent += cost;
+    this.moves++;
+  }
+}

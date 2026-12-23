@@ -1,4 +1,24 @@
-# PathForge · v0.3.2 · World Intelligence
+# PathForge · v0.4 · 3D navigation lab
+
+Close a bridge, switch to storm weather and watch a courier replan through a Blender-built valley. Compare seven search algorithms on the same terrain.
+
+[Download the offline lab](https://github.com/krishna3251/PathForge/raw/refs/heads/main/examples/PathForge-v0.4.zip) · [First experiment](docs/ThreeLab.md)
+
+![Interactive Alpine Valley simulation with a comparison of seven planners](examples/PathForge-v0.4.jpg)
+
+Extract the ZIP and open **PathForge.html** in a WebGL 2 browser. Try **Close next bridge** before pressing **Run**. No server or Blender installation is required.
+
+To build from source, use Node.js 22 or 24.
+
+```sh
+npm ci
+npm test
+npm run lab
+```
+
+Open `generated/PathForge.html`. The interactive lab uses the original 33 × 33 Alpine Valley. The separate command-line experiments below support other maps.
+
+## v0.3.2 · World Intelligence
 
 A courier is seven moves into a delivery when its bridge closes. Follow the new route through a second crossing as rain changes travel costs.
 
