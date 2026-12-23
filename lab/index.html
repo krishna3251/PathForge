@@ -424,6 +424,158 @@
           bottom: 88px;
         }
       }
+
+      #climate {
+        position: absolute;
+        left: 22px;
+        top: 87px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        max-width: calc(100% - 36px);
+      }
+      #climate select,
+      #climate button,
+      #perf {
+        background: #091520de;
+        backdrop-filter: blur(8px);
+        font-size: 12px;
+        border: 1px solid #415666;
+        min-height: 32px;
+        padding: 0 10px;
+      }
+      #climate button[aria-pressed="true"] {
+        color: var(--mint);
+        border-color: #59b29e;
+      }
+      #perf {
+        position: absolute;
+        bottom: 18px;
+        right: 18px;
+        display: flex;
+        align-items: center;
+        border-radius: 7px;
+        color: #adc9dc;
+        font-family: Arial, sans-serif;
+        font-variant-numeric: tabular-nums;
+        pointer-events: none;
+      }
+      #climate input {
+        accent-color: var(--mint);
+        width: 94px;
+      }
+      #climate label {
+        background: #0a1523de;
+        padding: 5px 8px;
+        border-radius: 7px;
+        display: flex;
+        align-items: center;
+        min-height: 32px;
+        font-size: 12px;
+        gap: 6px;
+      }
+      #climate output {
+        font-variant-numeric: tabular-nums;
+      }
+      #fleet[data-on="true"] {
+        color: var(--mint);
+      }
+      #fleetinfo {
+        position: absolute;
+        top: 128px;
+        left: 24px;
+        pointer-events: none;
+        font-size: 12px;
+        background: #0a1523de;
+        padding: 7px;
+        border-radius: 6px;
+      }
+      #fleetinfo:empty {
+        display: none;
+      }
+      #view {
+        background: radial-gradient(ellipse at center, #284e5c, #101e2e 74%);
+      }
+      @media (max-width: 1040px) {
+        #perf {
+          bottom: 52px;
+        }
+        #climate {
+          top: 67px;
+          left: 14px;
+        }
+        #fleetinfo {
+          top: 109px;
+          left: 14px;
+        }
+      }
+      @media (max-width: 760px) {
+        #climate {
+          left: 8px;
+          top: 64px;
+          gap: 4px;
+          max-width: calc(100% - 12px);
+        }
+        #climate select,
+        #climate button,
+        #perf {
+          font-size: 11px;
+          padding: 0 6px;
+        }
+        #climate input {
+          width: 48px;
+        }
+        #climate label {
+          padding: 4px;
+          font-size: 11px;
+          gap: 1px;
+        }
+        #perf {
+          bottom: 44px;
+          left: 8px;
+          right: auto;
+          min-height: 28px;
+        }
+        #fleetinfo {
+          top: 103px;
+          font-size: 11px;
+        }
+        #title small {
+          display: none;
+        }
+        #title {
+          top: 18px;
+          left: 8px;
+        }
+        nav {
+          right: 6px;
+          gap: 0;
+        }
+        nav button {
+          font-size: 11px;
+          padding: 0 5px;
+        }
+        #view {
+          height: clamp(460px, 64dvh, 650px);
+        }
+      }
+      @media (max-width: 370px) {
+        h1 {
+          font-size: 14px;
+        }
+        #fleetinfo {
+          top: 133px;
+        }
+        #title {
+          top: 66px;
+          display: none;
+        }
+        nav {
+          left: 7px;
+          right: auto;
+        }
+      }
     </style>
   </head>
   <body>
@@ -452,6 +604,7 @@
           <nav aria-label="Camera">
             <button id="orbit" aria-pressed="true">Orbit</button
             ><button id="follow">Follow</button
+            ><button id="cinema">Cinema</button
             ><button id="home" title="Reset camera" aria-label="Reset camera">
               <svg
                 width="16"
@@ -465,6 +618,45 @@
               </svg>
             </button>
           </nav>
+          <div id="climate">
+            <select id="biome" aria-label="Biome">
+              <option value="alpine">Alpine</option>
+              <option value="desert">Desert</option>
+              <option value="tropical">Tropical</option>
+              <option value="snow">Snow</option>
+            </select>
+            <label
+              ><output id="clock">14:00</output
+              ><input
+                id="time"
+                aria-label="Hour"
+                type="range"
+                min="0"
+                max="23.99"
+                step="0.01"
+                value="14"
+            /></label>
+            <button
+              id="cycle"
+              aria-pressed="false"
+              title="Run a two-minute day"
+            >
+              Cycle
+            </button>
+            <button id="fleet" aria-pressed="false">Fleet</button
+            ><button
+              id="eco"
+              aria-pressed="false"
+              title="Lower resolution and disable planar reflections"
+            >
+              Eco
+            </button>
+          </div>
+          <div id="fleetinfo"></div>
+          <div
+            id="perf"
+            title="Rendered frames per second · JS heap when available · loaded GPU geometry count"
+          ></div>
           <div id="legend">
             <span><i style="color: #5cffda"></i>Courier</span
             ><span><i style="color: #ffca43"></i>Route</span

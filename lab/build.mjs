@@ -1,7 +1,16 @@
 import { build } from "esbuild-wasm";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
+const worker = await build({
+  entryPoints: ["lab/worker.js"],
+  bundle: true,
+  write: false,
+  format: "iife",
+  target: "es2022",
+  minify: true,
+});
 const { outputFiles } = await build({
   entryPoints: ["lab/app.js"],
+  define: { WORKER_SOURCE: JSON.stringify(worker.outputFiles[0].text) },
   bundle: true,
   write: false,
   format: "iife",

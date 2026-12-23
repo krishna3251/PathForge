@@ -38,3 +38,85 @@ test("phone taps use the canvas offset and invert the vertical axis once", () =>
   assert.deepEqual(pointerXY(12, 52, rect), [-1, 1]);
   assert.deepEqual(pointerXY(402, 558.5, rect), [1, -1]);
 });
+
+import { planner } from "../lab/planner.mjs";
+
+test("worker preserves completed moves and replans the fleet under changing costs", () => {
+  const solve = planner();
+  const lab = new Lab();
+  const agents = [
+    { id: 332, goal: lab.world.goal },
+    { id: 360, goal: lab.world.start },
+  ];
+  const request = {
+    moves: [],
+    blocks: [],
+    weather: "clear",
+    biome: "alpine",
+    agents,
+  };
+  const start = solve({ ...request, reset: true });
+  assert.equal(start.plans.length, 7);
+  const moves = start.plans[0].path.slice(1, 4);
+  moves.forEach((id) => lab.move(id));
+  const block = start.plans[0].path.find(
+    (id) => lab.world.tiles[id].kind === "bridge",
+  );
+  lab.toggle(block);
+  for (const biome of ["desert", "tropical", "snow", "alpine"]) {
+    lab.apply("storm", biome);
+    const { plans, paths } = solve({
+      ...request,
+      moves: moves.splice(0),
+      blocks: [block],
+      weather: "storm",
+      biome,
+    });
+    assert.equal(plans[0].path[0], lab.position);
+    assert.equal(
+      plans[0].cost,
+      lab.compare().find((p) => p.key === "dijkstra").cost,
+    );
+    paths.forEach((path, i) => {
+      assert.equal(path[0], agents[i].id);
+      assert.equal(path.at(-1), agents[i].goal);
+      assert.ok(!path.includes(block));
+    });
+  }
+  assert.deepEqual(solve({ ...request, reset: true }), start);
+});
+
+test("closed bridges strand all three vehicles until a crossing reopens", () => {
+  const solve = planner(),
+    lab = new Lab();
+  const req = {
+    moves: [],
+    weather: "clear",
+    biome: "alpine",
+    agents: [
+      { id: 332, goal: lab.world.goal },
+      { id: 360, goal: lab.world.start },
+    ],
+  };
+  const blocks = lab.world.tiles.flatMap((t, i) =>
+    t.kind === "bridge" ? [i] : [],
+  );
+  const closed = solve({ ...req, blocks });
+  assert.ok(closed.plans.every((p) => p.cost === null));
+  assert.deepEqual(closed.paths, [[], []]);
+  assert.ok(solve({ ...req, blocks: [] }).paths.every((p) => p.length > 1));
+});
+
+test("snow raises cross-country costs without changing the cost already paid", () => {
+  const lab = new Lab();
+  lab.move(lab.compare()[0].path[1]);
+  const spent = lab.spent;
+  const clear = lab.compare();
+  lab.apply("clear", "snow");
+  const snow = lab.compare();
+  const bfs = (plans) => plans.find((p) => p.key === "bfs");
+  assert.deepEqual(bfs(clear).path, bfs(snow).path);
+  assert.deepEqual([bfs(clear).cost, bfs(snow).cost], [76, 105]);
+  assert.deepEqual([clear[0].cost, snow[0].cost], [61, 61]);
+  assert.equal(lab.spent, spent);
+});

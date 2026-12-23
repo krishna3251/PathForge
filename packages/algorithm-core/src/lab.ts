@@ -2,7 +2,7 @@ import { alpineWorld, gridFromWorld } from "./world.js";
 import { DStarLite } from "./dstar.js";
 import { algorithms, search } from "./search.js";
 import { Grid } from "./grid.js";
-import type { Weather } from "./region.js";
+import type { Biome, Weather } from "./region.js";
 
 // This scene corresponds to the shipped Blender model. All planners share one grid.
 export class Lab {
@@ -12,6 +12,7 @@ export class Lab {
   private agent = new DStarLite(this.base, this.world.start, this.world.goal);
   readonly blocks = new Set<number>();
   weather: Weather = "clear";
+  biome: Biome = "alpine";
   spent = 0;
   moves = 0;
   get position() {
@@ -38,7 +39,14 @@ export class Lab {
     this.blocks.clear();
     this.apply(this.weather);
   }
-  apply(weather: Weather) {
+  apply(weather: Weather, biome: Biome = this.biome) {
+    this.biome = biome;
+    const [grass, forest] = {
+      alpine: [2, 5],
+      desert: [4, 3],
+      snow: [5, 6],
+      tropical: [2, 8],
+    }[biome];
     const strength = { clear: 0, rain: 1, storm: 2 }[weather];
     const { tiles, size, uphill } = this.world;
     const rows = Array.from({ length: size }, (_, y) =>
@@ -54,7 +62,13 @@ export class Lab {
           mountain: 0,
           water: 0,
         };
-        return base + strength * charge[tiles[id].kind];
+        const entry =
+          tiles[id].kind === "grass"
+            ? grass
+            : tiles[id].kind === "forest"
+              ? forest
+              : base;
+        return entry + strength * charge[tiles[id].kind];
       }),
     );
     this.grid = new Grid(
@@ -64,6 +78,10 @@ export class Lab {
     );
     this.agent.replace(this.grid);
     this.weather = weather;
+  }
+  dispatch(from: number, goal: number) {
+    if (!this.grid.cost(from) || !this.grid.cost(goal)) return [];
+    return search(this.grid, from, goal, "astar").path;
   }
   compare() {
     const order: number[] = [];

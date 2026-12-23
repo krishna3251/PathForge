@@ -1,3 +1,5 @@
+import { rover } from "./vehicle.js";
+import { environment } from "./environment.js";
 import { pointerXY } from "./picking.mjs";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -14,29 +16,38 @@ export async function createView(host, world, onTile) {
   renderer.shadowMap.autoUpdate = false;
   const canvas = renderer.domElement;
   host.prepend(canvas);
-  let dirty = true;
+
   const scene = new T.Scene();
   const camera = new T.OrthographicCamera(-22, 22, 22, -22, 0.1, 220);
   const orbit = new OrbitControls(camera, canvas);
-  orbit.addEventListener("change", () => (dirty = true));
+
   orbit.minZoom = 0.7;
   orbit.maxZoom = 6;
   orbit.maxPolarAngle = 1.32;
   orbit.enablePan = false;
-  let follow = false;
+  let cameraStyle = "orbit",
+    returning = false,
+    angle = 0,
+    eco = false;
+  const focus = new T.Vector3(),
+    home = new T.Vector3(16, 62, 48);
+  camera.position.copy(home);
+  orbit.enableDamping = true;
+  orbit.dampingFactor = 0.12;
+  orbit.update();
   function cameraMode(mode) {
-    dirty = true;
-    follow = mode;
-    orbit.enabled = !mode;
-    orbit.target.set(0, 0, 0);
-    camera.position.set(16, 62, 48);
-    camera.zoom = 1;
-    camera.updateProjectionMatrix();
-    orbit.update();
+    cameraStyle = mode;
+    returning = mode === "orbit";
+    orbit.enabled = false;
+    if (mode === "cinema")
+      angle = Math.atan2(camera.position.x, camera.position.z);
   }
-  cameraMode(false);
+  function quality(low) {
+    eco = low;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1 : 1.65));
+    resize();
+  }
   function resize() {
-    dirty = true;
     const w = host.clientWidth,
       h = host.clientHeight;
     if (!w || !h) return;
@@ -64,7 +75,9 @@ export async function createView(host, world, onTile) {
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.00025;
   sun.shadow.normalBias = 0.035;
-  scene.add(sun, new T.HemisphereLight(0xe6f5ff, 0xb7ad91, 1.75));
+  const sky = new T.HemisphereLight(0xe6f5ff, 0xb7ad91, 1.75);
+  scene.add(sun, sky);
+  const batches = [];
   const { scene: model } = await new GLTFLoader().parseAsync(glb.buffer, "");
   // Replace Blender's static path with live solver geometry.
   const baked = model.getObjectByName("Path");
@@ -100,8 +113,10 @@ export async function createView(host, world, onTile) {
     });
     batch.castShadow = batch.receiveShadow = true;
     scene.add(batch);
+    batches.push(batch);
   }
   scene.add(model);
+  const atmosphere = environment(scene, renderer, camera, sun, sky, batches);
   renderer.shadowMap.needsUpdate = true;
   const ground = model.getObjectByName("Ridgelines");
   const ray = new T.Raycaster();
@@ -126,8 +141,10 @@ export async function createView(host, world, onTile) {
     scene.add(group);
     return group;
   }
-  const target = marker(0xff4161, 0.66),
-    bot = marker(0x16ffd1, 0.58);
+  const target = marker(0xff4161, 0.66);
+  const cars = [0x27ffcd, 0xff8933, 0x9f86ff].map(rover);
+  for (const car of cars) scene.add(car.body);
+  const bot = cars[0].body;
   target.position.copy(pos(goal));
   target.position.y += 0.35;
   const line = new T.Mesh(new T.BufferGeometry(), basic(0xffc12d));
@@ -141,7 +158,7 @@ export async function createView(host, world, onTile) {
     return mesh;
   }
   line.renderOrder = 2;
-  line.material.depthTest = false;
+  line.material.depthTest = true;
   line.material.depthWrite = false;
   const blocks = instances(
     new T.BoxGeometry(0.93, 1.35, 0.93),
@@ -156,7 +173,6 @@ export async function createView(host, world, onTile) {
     }),
   );
   function populate(mesh, ids, dy) {
-    dirty = true;
     const mat = new T.Matrix4();
     mesh.count = ids.length;
     ids.forEach((id, i) => {
@@ -174,13 +190,13 @@ export async function createView(host, world, onTile) {
     if (line.visible) {
       const pts = path.map((id) => {
         let p = pos(id);
-        p.y += 0.32;
+        p.y += 0.112;
         return p;
       });
       line.geometry = new T.TubeGeometry(
         new T.CatmullRomCurve3(pts),
         path.length * 5,
-        0.126,
+        0.083,
         6,
         false,
       );
@@ -239,32 +255,52 @@ export async function createView(host, world, onTile) {
     }),
   );
   scene.add(rain);
-  const offset = new T.Vector3(6, 12, 12);
-  function frame(from, to, frac, mode, dt) {
-    if (
-      !dirty &&
-      !follow &&
-      mode === "clear" &&
-      frac === 0 &&
-      bot.userData.last === from &&
-      !rain.visible
-    )
-      return;
-    dirty = frac !== 0;
-    bot.userData.last = from;
-    bot.position.copy(pos(from)).lerp(pos(to), frac);
-    bot.position.y += 0.42;
-    if (follow) {
-      camera.position.lerp(
-        bot.position.clone().add(offset),
-        1 - Math.exp(-5 * dt),
-      );
-      camera.lookAt(bot.position);
-      camera.zoom = 2.25;
+  function frame(from, to, frac, mode, dt, agents, biome, hour) {
+    cars[0].drive(pos(from), pos(to), frac, dt);
+    for (let i = 1; i < cars.length; i++) {
+      const agent = agents[i - 1];
+      cars[i].body.visible = !!agent;
+      if (agent)
+        cars[i].drive(
+          pos(agent.id),
+          pos(agent.path[agent.index + 1] ?? agent.id),
+          frac,
+          dt,
+        );
+    }
+    if (cameraStyle === "orbit" && !returning) {
+      orbit.update();
+      focus.copy(orbit.target);
+    } else {
+      const follow = cameraStyle === "follow";
+      const cinema = cameraStyle === "cinema";
+      const ease = 1 - Math.exp(-dt * (follow ? 5 : 4));
+      angle += dt * 0.145;
+      const destination = follow
+        ? bot.position.clone().add(new T.Vector3(6, 10, 12))
+        : cinema
+          ? new T.Vector3(
+              46 * Math.sin(angle),
+              36 + 6 * Math.cos(angle),
+              46 * Math.cos(angle),
+            )
+          : home;
+      focus.lerp(follow ? bot.position : new T.Vector3(), ease);
+      camera.position.lerp(destination, ease);
+      camera.lookAt(focus);
+      camera.zoom += ((follow ? 4.3 : cinema ? 1.15 : 1) - camera.zoom) * ease;
       camera.updateProjectionMatrix();
+      if (returning && camera.position.distanceTo(home) < 0.06) {
+        orbit.target.set(0, 0, 0);
+        camera.zoom = 1;
+        camera.updateProjectionMatrix();
+        orbit.enabled = true;
+        returning = false;
+        orbit.update();
+      }
     }
     rain.visible = mode !== "clear";
-    sun.intensity = mode === "clear" ? 2.5 : mode === "rain" ? 1.4 : 0.65;
+    atmosphere(dt, mode, biome, hour, eco);
     if (rain.visible) {
       rain.geometry.setDrawRange(0, mode === "rain" ? 560 : 1200);
       for (let i = 1; i < drops.length; i += 3)
@@ -277,6 +313,8 @@ export async function createView(host, world, onTile) {
     frame,
     route,
     cameraMode,
+    quality,
+    memory: () => renderer.info.memory,
     show: (ids) => populate(explored, ids, 0.17),
   };
 }

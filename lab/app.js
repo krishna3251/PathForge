@@ -34,11 +34,45 @@ async function start() {
     choice,
     plans,
     index = 0;
-  let messageAt = 0;
+  let messageAt = 0,
+    seq = 0,
+    pending = false,
+    agents = [],
+    moves = [],
+    hour = 14,
+    cycle = false,
+    eco = false;
+  const workerURL = URL.createObjectURL(
+    new Blob([WORKER_SOURCE], { type: "text/javascript" }),
+  );
+  const worker = new Worker(workerURL);
+  URL.revokeObjectURL(workerURL);
+  function failure() {
+    playing = false;
+    pending = true;
+    $("state").textContent = "Unavailable";
+    say("Planner failed. Reload the lab in a browser that allows Web Workers.");
+  }
+  worker.onerror = failure;
+  worker.onmessage = ({ data }) => {
+    if (data.seq !== seq) return;
+    if (data.error) {
+      failure();
+      return;
+    }
+    plans = data.plans;
+    agents.forEach((a, i) => {
+      a.path = data.paths[i];
+      a.index = 0;
+    });
+    pending = false;
+    select();
+  };
+
   const view = await createView($("view"), lab.world, (id) => {
-    if (!editing) return;
+    if (!editing || pending) return;
     say("");
-    if (!lab.toggle(id)) {
+    if (agents.some((a) => a.id === id || a.goal === id) || !lab.toggle(id)) {
       say("Choose open ground away from the terminals and courier.");
       return;
     }
@@ -51,10 +85,9 @@ async function start() {
   function pressed(id, value) {
     $(id).setAttribute("aria-pressed", String(value));
   }
-  function camera(follow) {
-    view.cameraMode(follow);
-    pressed("orbit", !follow);
-    pressed("follow", follow);
+  function camera(mode) {
+    view.cameraMode(mode);
+    for (const key of ["orbit", "follow", "cinema"]) pressed(key, key === mode);
   }
   function edit(active) {
     editing = active;
@@ -68,7 +101,11 @@ async function start() {
   function nextBridge() {
     return choice.path
       .slice(index + 1)
-      .find((id) => lab.world.tiles[id].kind === "bridge");
+      .find(
+        (id) =>
+          lab.world.tiles[id].kind === "bridge" &&
+          !agents.some((a) => a.id === id),
+      );
   }
   $("bridge").onclick = () => {
     const id = nextBridge();
@@ -78,6 +115,21 @@ async function start() {
     compare();
   };
   function update() {
+    $("fleetinfo").textContent = agents.length
+      ? "A* escorts · " +
+        agents
+          .map(
+            (a, i) =>
+              (i ? "Violet " : "Amber ") +
+              (a.id === a.goal
+                ? "arrived"
+                : a.path.length
+                  ? a.path.length - a.index - 1 + " left"
+                  : "waiting"),
+          )
+          .join(" · ")
+      : "";
+
     const stuck = choice.cost === null;
     if (stuck || lab.arrived) playing = false;
     $("run").disabled = stuck;
@@ -141,8 +193,21 @@ async function start() {
     view.route(choice.path, lab.blocks);
     update();
   }
-  function compare() {
-    plans = lab.compare();
+  function compare(reset = false) {
+    pending = true;
+    for (const id of ["run", "step", "bridge", "trace"]) $(id).disabled = true;
+    $("state").textContent = "Planning";
+    worker.postMessage({
+      seq: ++seq,
+      reset,
+      moves,
+      blocks: [...lab.blocks],
+      weather: lab.weather,
+      biome: lab.biome,
+      agents: agents.map(({ id, goal }) => ({ id, goal })),
+    });
+    moves = [];
+
     $("origin").textContent =
       "From move " +
       lab.moves +
@@ -154,26 +219,40 @@ async function start() {
       .forEach((b) =>
         b.setAttribute("aria-pressed", String(b.dataset.mode === lab.weather)),
       );
-    select();
   }
   function reset() {
     lab = new Lab();
     playing = false;
     edit(false);
-    camera(false);
+    camera("orbit");
     say("");
-    compare();
+    agents = [];
+    moves = [];
+    progress = 0;
+    index = 0;
+    pressed("fleet", false);
+    $("biome").value = "alpine";
+    document.querySelector("h1").textContent = "Alpine Valley";
+    compare(true);
   }
   function step() {
     if (index + 1 >= choice.path.length) return;
     lab.move(choice.path[++index]);
+    moves.push(lab.position);
+    for (const agent of agents)
+      if (agent.index + 1 < agent.path.length)
+        agent.id = agent.path[++agent.index];
     progress = 0;
     update();
     if (lab.arrived)
       say("Delivered in " + lab.moves + " moves · Cost " + lab.spent);
   }
   $("run").onclick = () => {
-    if (lab.arrived) reset();
+    if (lab.arrived) {
+      reset();
+      playing = true;
+      return;
+    }
     hideTrace();
     playing = !playing;
     update();
@@ -189,9 +268,10 @@ async function start() {
     say("");
     compare();
   };
-  $("algo").onchange = () => (lab.moves && index ? compare() : select());
-  $("orbit").onclick = $("home").onclick = () => camera(false);
-  $("follow").onclick = () => camera(true);
+  $("algo").onchange = () =>
+    pending || (lab.moves && index) ? compare() : select();
+  $("orbit").onclick = $("home").onclick = () => camera("orbit");
+  $("follow").onclick = () => camera("follow");
   $("quick").onclick = $("edit").onclick = () => edit(!editing);
   $("weather").onclick = (e) => {
     const m = e.target.dataset.mode;
@@ -212,13 +292,89 @@ async function start() {
     $("trace").textContent = "Hide exploration";
     update();
   };
-  let prev = performance.now();
+  $("cinema").onclick = () => camera("cinema");
+  $("biome").onchange = () => {
+    const b = $("biome").value;
+    document.querySelector("h1").textContent = {
+      alpine: "Alpine Valley",
+      snow: "Snow Valley",
+      desert: "Desert Canyon",
+      tropical: "Palm Valley",
+    }[b];
+    lab.apply(lab.weather, b);
+    compare();
+  };
+  $("time").oninput = () => {
+    hour = +$("time").value;
+    cycle = false;
+    pressed("cycle", false);
+  };
+  $("cycle").onclick = () => {
+    cycle = !cycle;
+    pressed("cycle", cycle);
+  };
+  $("eco").onclick = () => {
+    eco = !eco;
+    view.quality(eco);
+    pressed("eco", eco);
+  };
+  $("fleet").onclick = () => {
+    if (agents.length) agents = [];
+    else {
+      if (
+        [332, 360, lab.world.start, lab.world.goal].some((id) =>
+          lab.blocks.has(id),
+        )
+      ) {
+        say("Clear barriers on the escort terminals first.");
+        return;
+      }
+      agents = [
+        { id: 332, goal: lab.world.goal, path: [], index: 0 },
+        { id: 360, goal: lab.world.start, path: [], index: 0 },
+      ];
+    }
+    pressed("fleet", !!agents.length);
+    compare();
+  };
+  let prev = performance.now(),
+    stats = prev,
+    frames = 0;
+
   function tick(now) {
+    if (!choice || document.hidden) {
+      prev = now;
+      requestAnimationFrame(tick);
+      return;
+    }
+    if (eco && now - prev < 32) {
+      requestAnimationFrame(tick);
+      return;
+    }
     const dt = Math.min(0.12, (now - prev) / 1000);
+    if (cycle) {
+      hour = (hour + dt * 0.2) % 24;
+      $("time").value = hour;
+    }
+    $("clock").textContent = [Math.floor(hour), Math.floor((hour % 1) * 60)]
+      .map((n) => String(n).padStart(2, "0"))
+      .join(":");
+    frames++;
+    if (now - stats >= 1000) {
+      const heap = performance.memory?.usedJSHeapSize;
+      $("perf").textContent =
+        Math.round((frames * 1000) / (now - stats)) +
+        " FPS · " +
+        (heap ? Math.round(heap / 1048576) + " MiB JS · " : "") +
+        view.memory().geometries +
+        " geometries";
+      frames = 0;
+      stats = now;
+    }
     prev = now;
     if (now > messageAt && $("status").textContent)
       $("status").textContent = "";
-    if (playing) {
+    if (playing && !pending) {
       progress += dt * 4 * Number($("speed").value);
       while (progress >= 1 && playing) {
         const rest = progress - 1;
@@ -226,16 +382,19 @@ async function start() {
         progress = rest;
       }
     }
-    if (showing && trace < choice.order.length) {
+    if (!pending && showing && trace < choice.order.length) {
       trace += dt * Math.max(20, choice.order.length / 3);
       view.show([...new Set(choice.order.slice(0, Math.ceil(trace)))]);
     }
     view.frame(
       lab.position,
-      choice.path[index + 1] ?? lab.position,
+      pending ? lab.position : (choice.path[index + 1] ?? lab.position),
       progress,
       lab.weather,
       dt,
+      agents,
+      lab.biome,
+      hour,
     );
     requestAnimationFrame(tick);
   }
