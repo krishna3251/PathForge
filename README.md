@@ -1,6 +1,22 @@
-# PathForge · v0.2
+# PathForge · v0.3 · The World
 
-Compare six pathfinding algorithms on the same map. Run the TypeScript engine in a terminal today. A future Three.js viewer will use its search events to animate routes through Blender environments.
+Generate a valley, compare six search algorithms and build a 3D model of the route in Blender.
+
+![Valley 42, with the yellow A* route crossing the northern bridge](examples/Valley-42.jpg)
+
+[Editable Blender scene](examples/Valley-42.blend) · [Terrain lesson](docs/World.md) · [Search lesson](docs/DSA.md)
+
+## Build the valley
+
+With Node.js 22 or 24, run the first two commands. The third uses Blender on PATH to save a scene, a render and a GLB for a future web viewer.
+
+```sh
+npm ci
+npm run world -- 42 33 5
+npm run blender -- --render --glb
+```
+
+Outputs go to `generated/`. Try changing the final 5 to 1 to make forests cheaper. Run Blender again to see the new path.
 
 ## First experiment
 
