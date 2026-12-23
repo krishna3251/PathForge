@@ -18,3 +18,4 @@ jobs:
       - run: node world.mjs generated/world.json 1
       - run: node world.mjs --alpine 2 33 5 6
       - run: python3 -m py_compile blender/landscape.py blender/terrain.py
+      - run: node journey.mjs alpine 42 41

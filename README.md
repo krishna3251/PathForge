@@ -1,4 +1,20 @@
-# PathForge · v0.3.1 · Alpine Valley
+# PathForge · v0.3.2 · World Intelligence
+
+A courier is seven moves into a delivery when its bridge closes. Follow the new route through a second crossing as rain changes travel costs.
+
+![Alpine courier detouring north around the red barriers](examples/Journey-42.jpg)
+
+[Video preview](examples/Journey-42.mp4) · [Animated Blender scene](examples/Journey-42.blend) · [D* Lite lesson and results](docs/Journey.md)
+
+```sh
+npm ci
+npm run journey -- alpine 42 41
+npm run replay -- --render --draft
+```
+
+Choose `alpine`, `desert`, `snow` or `tropical`, followed by seed and side length. The simulation works in Node.js 22 or 24. Blender on PATH is needed for the replay only. Open `generated/journey.blend` and press Space in camera view. The video preview samples one frame per grid step. The Blender timeline contains the full 24 fps motion.
+
+## v0.3.1 · Alpine Valley
 
 Find a route between two towns, change the cost of climbing, and see how the path changes in Blender.
 

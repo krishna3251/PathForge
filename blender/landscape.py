@@ -43,6 +43,17 @@ colors = dict(
     Timber="ad7040", Steel="404958", Lime="f2ddaf", Clay="ce673d",
     Slate="415266", Window="ffbd65", Route="ffb210", Start="00ffcb",
     Goal="ff3354", Floor="455569")
+biome = world.get("biome","alpine")
+sim = world.get("simulation")
+if biome == "snow":
+    colors.update(Meadow="d9ebf4",Pasture="f8fbff",Moss="93b7cd",Alpine="b9cdda",
+                  Lake="4e9ac0",Gold="6d9193",Copper="598584",Oak="4a777c")
+elif biome == "desert":
+    colors.update(Meadow="e5bc77",Pasture="efcd8d",Moss="b19958",Alpine="bb784b",
+                  Snow="dd905c",Granite="994d35",Scree="b66543",Floor="86614b")
+elif biome == "tropical":
+    colors.update(Meadow="62ab4e",Pasture="81bf55",Moss="197249",Alpine="287248",
+                  Snow="4c8044",Lake="08bac5",Oak="3da443",Gold="a6cc45",Copper="61aa35")
 materials = {}
 for name, hexcode in colors.items():
     mat = bpy.data.materials.new(name)
@@ -202,7 +213,18 @@ water.build("River")
 def tree(kind):
     geo = Geometry()
     geo.rings("Wood",0,0,-.22,[(.072,0),(.04,1.05)],6)
-    if kind in ("Pine","Spruce"):
+    if biome=="desert":
+        geo.rings("Pine",0,0,0,[(.11,0),(.11,1.08),(.045,1.16)],7)
+        for side in (-1,1):
+            geo.box("Pine",side*.125,0,.48,.29,.11,.11)
+            geo.box("Pine",side*.25,0,.48,.11,.11,.36+.1*side)
+    elif biome=="tropical":
+        for i in range(8):
+            a = i*pi/4
+            x,y = cos(a),sin(a)
+            geo.add("Oak" if i%2 else "Copper",[(0,0,1),(.3*x-.13*y,.3*y+.13*x,1.3),
+                    (.62*x,.62*y,.82),(.3*x+.13*y,.3*y-.13*x,1.3)],[(0,1,2),(0,2,3)])
+    elif kind in ("Pine","Spruce") or biome=="snow":
         for k in range(4):
             r = .34-.05*k
             geo.rings(kind if k<3 else "Tips",0,0,.24+.22*k,
@@ -235,6 +257,9 @@ def building(floors,roof):
 trees = [tree(k) for k in ("Spruce","Pine","Oak","Gold","Copper")]
 houses = [building(f,r) for f in (1,2,3) for r in ("Clay","Slate")]
 path_set = set(route)
+if sim:
+    for event in sim["events"]:
+        path_set.update(event["path"])
 for i,tile in enumerate(tiles):
     x,y = i%n,i//n
     if tile.get("building"):
@@ -321,6 +346,7 @@ for i,tile in enumerate(tiles):
             streets.box("Trail",x+.375*dx,y+.375*dy,.27,.25 if dx else .5,.25 if dy else .5,.025)
 streets.build("Roads and bridges")
 
+flags = Geometry()
 line = Geometry()
 for k,i in enumerate(route):
     x,y = i%n,i//n
@@ -331,9 +357,10 @@ for k,i in enumerate(route):
     if k in (0,len(route)-1):
         z = altitude(x,y)
         color = "Goal" if k else "Start"
-        line.rings(color,x,y,z,[(.38,.04),(.38,.17)],16)
-        line.box("Steel",x,y,z,.078,.078,2.1)
-        line.box(color,x+.38,y,z+1.54,.78,.065,.56)
+        flags.rings(color,x,y,z,[(.38,.04),(.38,.17)],16)
+        flags.box("Steel",x,y,z,.078,.078,2.1)
+        flags.box(color,x+.38,y,z+1.54,.78,.065,.56)
+flags.build("Terminals")
 track = line.build("Path")
 track["node_ids"] = route
 track["cost"] = world["cost"]
@@ -383,8 +410,69 @@ scene.render.resolution_x,scene.render.resolution_y = 1440,1260
 scene.render.resolution_percentage = 100
 scene.view_settings.view_transform = 'AgX'
 scene.view_settings.look = 'AgX - Medium High Contrast'
-base = source.parent / "alpine"
-scene.render.filepath = '//alpine.png'
+def phase_visibility(obj, start, stop):
+    for frame,scale in ((0,0),(start,1),(stop,0)):
+        obj.scale = (scale,)*3
+        obj.keyframe_insert(data_path="scale",frame=frame)
+    for fc in obj.animation_data.action.fcurves:
+        for key in fc.keyframe_points:
+            key.interpolation = 'CONSTANT'
+
+
+def animate_journey():
+    events,trail = sim["events"],sim["trail"]
+    scene.render.fps = 24
+    # Advance one grid edge per six frames and hold for the arrival shot.
+    def at(step):
+        return 1+step*6
+    scene.frame_end = at(len(trail)-1)+24
+    rover = Geometry()
+    rover.rings("Steel",0,0,0,[(.38,0),(.46,.15),(.33,.43)],12)
+    rover.rings("Start",0,0,.36,[(.34,0),(.29,.18),(.08,.29)],12)
+    rover.rings("Start",0,0,.08,[(.59,0),(.59,.075)],24)
+    bot = rover.build("Courier")
+    for k,node in enumerate(trail):
+        x,y = node%n,node//n
+        bot.location = (x-mid,mid-y,max(.26,altitude(x,y))+.29)
+        bot.keyframe_insert(data_path="location",frame=at(k))
+    for fc in bot.animation_data.action.fcurves:
+        for key in fc.keyframe_points:
+            key.interpolation = 'LINEAR'
+    phase_visibility(track,1,at(events[1]["step"]))
+    for j,event in enumerate(events):
+        step = event["step"]
+        path = event["path"]
+        begin = at(step)
+        end = at(events[j+1]["step"]) if j+1<len(events) else scene.frame_end+1
+        if path[0]!=trail[step] or path[-1]!=world["goal"] or set(path)&set(event["closed"]):
+            raise ValueError("Illegal plan")
+        segment = trail[step:events[j+1]["step"]+1] if j+1<len(events) else trail[step:]
+        if path[:len(segment)]!=segment:
+            raise ValueError("Agent deviated from plan")
+        scene.timeline_markers.new(event["event"],frame=begin)
+        sun.data.energy = 2 if event["weather"]=="rain" else 4.1
+        sun.data.keyframe_insert(data_path="energy",frame=begin)
+        if j:
+            geo = Geometry()
+            for k,node in enumerate(path):
+                a = direction(node,path[max(0,k-1)])
+                b = direction(node,path[min(len(path)-1,k+1)])
+                if len(path)>1:
+                    ribbon(geo,list(curve(node%n,node//n,a,b)),"Route",.165,.16)
+            for node in event["closed"]:
+                geo.box("Goal",node%n,node//n,.32,.42,1.05,.75)
+            phase_visibility(geo.build(event["event"]),begin,end)
+    for fc in sun.data.animation_data.action.fcurves:
+        for key in fc.keyframe_points:
+            key.interpolation = 'CONSTANT'
+    scene.timeline_markers.new("Arrival",frame=at(len(trail)-1))
+    scene.frame_set(1)
+
+
+if sim:
+    animate_journey()
+base = source.parent / ("journey" if sim else "alpine")
+scene.render.filepath = '//' + base.name + '.png'
 bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=str(base.with_suffix('.blend')),compress=True)
 if '--glb' in args:
@@ -395,6 +483,8 @@ if '--glb' in args:
     bpy.ops.export_scene.gltf(filepath=str(base.with_suffix('.glb')),
                               export_format='GLB', use_selection=True, export_extras=True)
 if '--render' in args:
+    if sim:
+        scene.frame_set(1+sim['events'][1]['step']*6)
     if '--draft' in args:
         scene.cycles.samples = 4
         scene.render.resolution_percentage = 65

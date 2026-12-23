@@ -1,6 +1,6 @@
 {
   "name": "pathforge",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,7 +11,9 @@
     "world": "npm run build && node world.mjs",
     "blender": "blender -b --factory-startup --python-exit-code 1 -P blender/terrain.py -- generated/world.json",
     "alpine": "npm run build && node world.mjs --alpine",
-    "landscape": "blender -b --factory-startup --python-exit-code 1 -P blender/landscape.py -- generated/world.json"
+    "landscape": "blender -b --factory-startup --python-exit-code 1 -P blender/landscape.py -- generated/world.json",
+    "journey": "npm run build && node journey.mjs",
+    "replay": "blender -b --factory-startup --python-exit-code 1 -P blender/landscape.py -- generated/journey.json"
   },
   "devDependencies": {
     "typescript": "5.8.3"

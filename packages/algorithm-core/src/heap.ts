@@ -1,15 +1,21 @@
-export class MinHeap<T> {
-  private items: { value: T; priority: number }[] = [];
+export class MinHeap<T, P = number> {
+  constructor(
+    private readonly less: (a: P, b: P) => boolean = (a, b) => a < b,
+  ) {}
+  peek() {
+    return this.items[0]?.value;
+  }
+  private items: { value: T; priority: P }[] = [];
   get size() {
     return this.items.length;
   }
-  push(value: T, priority: number) {
+  push(value: T, priority: P) {
     const a = this.items;
     let i = a.length;
     a.push({ value, priority });
     while (i > 0) {
       const p = Math.floor((i - 1) / 2);
-      if (a[p].priority <= a[i].priority) break;
+      if (!this.less(a[i].priority, a[p].priority)) break;
       [a[p], a[i]] = [a[i], a[p]];
       i = p;
     }
@@ -25,7 +31,7 @@ export class MinHeap<T> {
       while (true) {
         let j = i;
         for (const k of [2 * i + 1, 2 * i + 2])
-          if (k < a.length && a[k].priority < a[j].priority) j = k;
+          if (k < a.length && this.less(a[k].priority, a[j].priority)) j = k;
         if (j === i) break;
         [a[i], a[j]] = [a[j], a[i]];
         i = j;
