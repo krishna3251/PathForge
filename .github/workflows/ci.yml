@@ -16,3 +16,5 @@ jobs:
       - run: npm test
       - run: node world.mjs 42 33 5
       - run: node world.mjs generated/world.json 1
+      - run: node world.mjs --alpine 2 33 5 6
+      - run: python3 -m py_compile blender/landscape.py blender/terrain.py

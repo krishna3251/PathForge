@@ -3,7 +3,12 @@ export class Grid {
   readonly width: number;
   readonly height: number;
   private readonly cells: number[][];
-  constructor(rows: readonly (readonly number[])[]) {
+  private readonly elevations?: readonly number[];
+  constructor(
+    rows: readonly (readonly number[])[],
+    elevations?: readonly number[],
+    readonly uphill = 0,
+  ) {
     this.height = rows.length;
     this.width = rows[0]?.length ?? 0;
     if (
@@ -15,12 +20,31 @@ export class Grid {
       )
     )
       throw new Error("Invalid grid");
+    if (
+      !Number.isInteger(uphill) ||
+      uphill < 0 ||
+      uphill > 1000000 ||
+      (elevations &&
+        (elevations.length !== this.width * this.height ||
+          Array.from(elevations).some(
+            (v) => !Number.isInteger(v) || v < 0 || v > 16,
+          )))
+    )
+      throw Error("Invalid elevation settings");
+    this.elevations = elevations?.slice();
     this.cells = rows.map((r) => [...r]);
   }
   cost(id: number): number {
     if (!Number.isInteger(id) || id < 0 || id >= this.width * this.height)
       return 0;
     return this.cells[Math.floor(id / this.width)][id % this.width];
+  }
+  // Only the climb is charged. Reversing an edge can change its price.
+  stepCost(from: number, to: number): number {
+    const base = this.cost(to);
+    if (!base || !this.cost(from)) return 0;
+    const h = this.elevations;
+    return base + (h ? this.uphill * Math.max(0, h[to] - h[from]) : 0);
   }
   neighbors(id: number): number[] {
     if (!this.cost(id)) return [];

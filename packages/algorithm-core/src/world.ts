@@ -9,9 +9,10 @@ export const costs = {
   bridge: 1,
 };
 type Kind = keyof typeof costs;
-type Tile = { kind: Kind; height: number };
+type Tile = { building?: boolean; kind: Kind; height: number };
 export interface World {
   version: 1;
+  uphill?: number;
   seed: number;
   size: number;
   tiles: Tile[];
@@ -131,10 +132,46 @@ export function gridFromWorld(
         t.height > 16
       )
         throw Error("Invalid tile");
-      return weights[t.kind];
+      if (
+        t.building !== undefined &&
+        (typeof t.building !== "boolean" || t.kind !== "grass")
+      )
+        throw Error("Invalid building lot");
+      return t.building ? 0 : weights[t.kind];
     }),
   );
-  const grid = new Grid(rows);
+  const grid = new Grid(
+    rows,
+    tiles.map((t) => t.height),
+    world.uphill,
+  );
   if (!grid.cost(start) || !grid.cost(goal)) throw Error("Blocked endpoint");
   return grid;
+}
+
+// Keep v0.3 seeds intact. Grow street grids inward from the two existing terminals.
+export function alpineWorld(size = 33, seed = 42, uphill = 2): World {
+  const w = generateWorld(size, seed);
+  w.uphill = uphill;
+  const depth = Math.min(9, Math.floor(size * 0.19));
+  const rows = Math.min(8, Math.floor(size * 0.16));
+  for (const terminal of [w.start, w.goal]) {
+    const inward = terminal === w.start ? 1 : -1;
+    for (let dy = -rows; dy <= Math.min(2, rows); dy++) {
+      for (let dx = 1; dx <= depth; dx++) {
+        const id = terminal + inward * dx + dy * size;
+        const tile = w.tiles[id];
+        if (!tile || ["water", "bridge", "road"].includes(tile.kind)) continue;
+        if (dy % 3 === 0 || dx % 4 === 0)
+          w.tiles[id] = { kind: "road", height: 1 };
+        else
+          w.tiles[id] = {
+            kind: "grass",
+            height: 1,
+            building: noise(dx * 3, dy * 4, seed ^ terminal) > 0.22,
+          };
+      }
+    }
+  }
+  return w;
 }

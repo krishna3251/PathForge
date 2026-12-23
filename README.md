@@ -1,8 +1,25 @@
-# PathForge · v0.3 · The World
+# PathForge · v0.3.1 · Alpine Valley
 
-Generate a valley, compare six search algorithms and build a 3D model of the route in Blender.
+Find a route between two towns, change the cost of climbing, and see how the path changes in Blender.
 
-![Valley 42, with the yellow A* route crossing the northern bridge](examples/Valley-42.jpg)
+![Alpine Valley with two towns, a winding river and a gold route crossing the northern timber bridge](examples/Alpine-42.jpg)
+
+[Blender scene](examples/Alpine-42.blend) · [GLB model](examples/Alpine-42.glb) · [Terrain and elevation lesson](docs/Alpine.md)
+
+## Build the detailed scene
+
+Use Node.js 22 or 24. The last command requires Blender on PATH, tested with Blender 4.3.2.
+
+```sh
+npm ci
+npm test
+npm run alpine -- 42 33 5 2
+npm run landscape -- --render --glb
+```
+
+Arguments are seed, side length, forest cost and uphill cost per level. Open `generated/alpine.blend` or view `generated/alpine.png`. Add `--draft` to the final command for a faster render. Run `npm run landscape` by itself for only the editable scene.
+
+## Original v0.3 valley
 
 [Editable Blender scene](examples/Valley-42.blend) · [Terrain lesson](docs/World.md) · [Search lesson](docs/DSA.md)
 

@@ -106,7 +106,7 @@ function oneWay(
     if (node === goal) return chain(parent, node).reverse();
     for (const next of grid.neighbors(node)) {
       if (closed.has(next)) continue;
-      const cost = distance.get(node)! + grid.cost(next);
+      const cost = distance.get(node)! + grid.stepCost(node, next);
       const old = distance.get(next);
       if (old !== undefined && (!optimalCost || cost >= old)) continue;
       distance.set(next, cost);
@@ -149,7 +149,7 @@ export function search(
       : oneWay(grid, start, goal, algorithm, emit);
   let cost = 0;
   for (const [index, node] of path.entries()) {
-    if (index) cost += grid.cost(node);
+    if (index) cost += grid.stepCost(path[index - 1], node);
     emit({ type: "path", node });
   }
   const found = path.length > 0;

@@ -17,7 +17,9 @@ if not route or (route[0], route[-1]) != (world["start"], world["goal"]):
     raise ValueError("Incorrect route endpoints")
 if any(not 0 <= i < n*n or tiles[i]["cost"] <= 0 for i in route):
     raise ValueError("Route crosses a blocked tile")
-if sum(tiles[i]["cost"] for i in route[1:]) != world["cost"]:
+steps = [tiles[b]["cost"] + world.get("uphill", 0) * max(0, tiles[b]["height"] - tiles[a]["height"])
+         for a, b in zip(route, route[1:])]
+if steps != world.get("stepCosts", steps) or sum(steps) != world["cost"]:
     raise ValueError("Route cost mismatch")
 for a, b in zip(route, route[1:]):
     if abs(a%n-b%n) + abs(a//n-b//n) != 1:
@@ -66,7 +68,11 @@ box("Earth", 0, 0, -.95, -.21, n, n)
 for i, tile in enumerate(tiles):
     x, y, z = position(i)
     kind = tile["kind"]
-    if kind in ("water","bridge"):
+    if tile.get("building"):
+        box("Grass", x, y, -.22, z)
+        box("Snow", x, y, z, z+.75, .7, .7)
+        box("Deck", x, y, z+.75, z+.86, .82, .82)
+    elif kind in ("water","bridge"):
         box("Water", x, y, -.22, 0)
         if kind == "bridge":
             for k in range(-2,3):
