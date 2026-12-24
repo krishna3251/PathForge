@@ -1,12 +1,12 @@
-# PathForge · v0.5 · Intelligent Traffic · 3D navigation lab
+# PathForge · v0.6 · The Living City
 
-Coordinate three deliveries through a Blender-built valley. Enable Fleet, Patrol and Heatmap to watch traffic build up at a crossing. Change destinations, close a bridge or benchmark seven search algorithms.
+Run 4–64 cars, trucks and buses on two curved boulevards. Compare fixed and adaptive traffic signals at four junctions, then follow a vehicle through the Blender-generated district.
 
-[Download the offline lab](https://github.com/krishna3251/PathForge/raw/refs/heads/main/examples/PathForge-v0.5.zip) · [Traffic lesson](docs/IntelligentTraffic.md) · [Live world lesson](docs/LiveWorld.md) · [First experiment](docs/ThreeLab.md)
+[Download the offline lab](https://github.com/krishna3251/PathForge/raw/refs/heads/main/examples/PathForge-v0.6.zip) · [City lesson and benchmark](docs/LivingCity.md) · [Valley traffic](docs/IntelligentTraffic.md) · [World controls](docs/LiveWorld.md)
 
-![Traffic heatmap at tick 39 in Alpine Valley](examples/PathForge-v0.5.jpg)
+![The Living City in the offline Three.js lab](examples/PathForge-v0.6.jpg)
 
-Extract the ZIP and open **PathForge.html** in a WebGL 2 browser. Try **Close next bridge** before pressing **Run**. No server or Blender installation is required.
+Extract the ZIP and open **City.html** in a WebGL 2 browser. **PathForge.html** opens the Alpine Valley lab with seven pathfinding algorithms. No server or Blender installation is required to play. **City.blend** is the editable base district.
 
 To build from source, use Node.js 22 or 24.
 
@@ -16,7 +16,7 @@ npm test
 npm run lab
 ```
 
-Open `generated/PathForge.html`. The interactive lab uses the original 33 × 33 Alpine Valley. The separate command-line experiments below support other maps.
+Open `generated/City.html` or `generated/PathForge.html`. Run `node city-bench.mjs` to compare both signal policies over one simulated minute. The separate command-line experiments below support other maps.
 
 ## v0.3.2 · World Intelligence
 

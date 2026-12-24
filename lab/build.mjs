@@ -29,3 +29,23 @@ const html = template.replace(
 await mkdir("generated", { recursive: true });
 await writeFile("generated/PathForge.html", html);
 console.log("Open generated/PathForge.html in a WebGL 2 browser");
+
+const city = await build({
+  entryPoints: ["lab/city.js"],
+  bundle: true,
+  write: false,
+  format: "iife",
+  target: "es2022",
+  minify: true,
+  legalComments: "inline",
+});
+const page = await readFile("lab/city.html", "utf8");
+await writeFile(
+  "generated/City.html",
+  page.replace(
+    "<!-- APP -->",
+    () =>
+      `<!-- ${license} --><script>${city.outputFiles[0].text.replace(/<\/script/gi, "<\\/script")}</script>`,
+  ),
+);
+console.log("Open generated/City.html for the urban simulation");

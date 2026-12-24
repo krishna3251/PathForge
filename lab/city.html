@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>PathForge · The Living City</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #0d1722;
+        color: #f1f7fa;
+        font:
+          14px system-ui,
+          sans-serif;
+        --mint: #72f1c1;
+        --dim: #acbdcd;
+        --edge: #2b3c4d;
+        color-scheme: dark;
+      }
+      header,
+      nav,
+      .row,
+      footer,
+      .between {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      header {
+        height: 61px;
+        padding: 0 22px;
+        border-bottom: 1px solid var(--edge);
+        gap: 18px;
+      }
+      header b {
+        font-size: 20px;
+        letter-spacing: -1px;
+      }
+      header b:before {
+        content: "◬";
+        color: var(--mint);
+        margin-right: 9px;
+        font-size: 24px;
+      }
+      a {
+        color: var(--mint);
+        text-decoration: none;
+        margin-left: auto;
+      }
+      main {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 312px;
+        height: calc(100dvh - 61px);
+      }
+      section {
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) auto;
+        min-width: 0;
+      }
+      #stage {
+        position: relative;
+        overflow: hidden;
+        background: #abcbd8;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+      }
+      nav,
+      #readout,
+      #badge {
+        position: absolute;
+        z-index: 1;
+        left: 16px;
+        background: #0c1826eb;
+        padding: 5px;
+        border-radius: 10px;
+      }
+      nav {
+        top: 16px;
+      }
+      #readout,
+      #badge {
+        bottom: 16px;
+        padding: 9px 12px;
+        font: 12px monospace;
+        pointer-events: none;
+      }
+      #badge {
+        left: auto;
+        right: 16px;
+      }
+      button,
+      select {
+        background: #1b2c3c;
+        border: 1px solid #354959;
+        border-radius: 7px;
+        padding: 9px 12px;
+        color: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: var(--mint);
+      }
+      button[aria-pressed="true"] {
+        background: #204539;
+        color: var(--mint);
+        border-color: #407666;
+      }
+      nav button {
+        background: transparent;
+        border-color: transparent;
+      }
+      footer {
+        padding: 14px 16px;
+        border-top: 1px solid var(--edge);
+        flex-wrap: wrap;
+      }
+      #run {
+        background: var(--mint);
+        color: #0b201b;
+        min-width: 78px;
+      }
+      aside {
+        border-left: 1px solid var(--edge);
+        overflow: auto;
+        padding: 22px;
+      }
+      h1 {
+        font-size: 25px;
+        letter-spacing: -0.9px;
+        margin: 4px 0 18px;
+      }
+      small,
+      label {
+        font-size: 11px;
+        letter-spacing: 1.25px;
+        text-transform: uppercase;
+        color: var(--dim);
+      }
+      input {
+        width: 100%;
+        accent-color: var(--mint);
+        margin: 12px 0 16px;
+      }
+      .row > * {
+        flex: 1;
+      }
+      .between {
+        justify-content: space-between;
+      }
+      strong,
+      output {
+        color: var(--mint);
+        font-variant-numeric: tabular-nums;
+      }
+      hr {
+        border: 0;
+        border-bottom: 1px solid var(--edge);
+        margin: 19px 0;
+      }
+      p {
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--dim);
+        margin: 10px 0;
+      }
+      #lights > div {
+        display: grid;
+        grid-template-columns: 26px 1fr 1fr 30px;
+        align-items: center;
+        gap: 9px;
+        font-size: 12px;
+        margin: 14px 0;
+      }
+      #lights i {
+        height: 5px;
+        background: #334456;
+        border-radius: 3px;
+        display: block;
+        margin-top: 5px;
+      }
+      #lights em {
+        height: 100%;
+        display: block;
+        border-radius: 4px;
+      }
+      #lights b:last-child {
+        text-align: right;
+      }
+      #stats {
+        line-height: 2;
+        font-size: 13px;
+      }
+      #clock {
+        margin-left: auto;
+        font: 14px monospace;
+      }
+      @media (max-width: 780px) {
+        main {
+          display: block;
+          height: auto;
+        }
+        #stage {
+          height: 57dvh;
+          min-height: 350px;
+        }
+        aside {
+          border: none;
+          padding: 18px;
+        }
+        header {
+          padding: 0 12px;
+          height: 54px;
+        }
+        header small {
+          display: none;
+        }
+        footer {
+          padding: 10px 8px;
+          gap: 5px;
+        }
+        button,
+        select {
+          padding: 8px;
+        }
+        nav {
+          top: 9px;
+          left: 9px;
+          gap: 2px;
+        }
+        #badge,
+        #readout {
+          bottom: 8px;
+          font-size: 10px;
+          padding: 7px;
+          left: 8px;
+        }
+        #badge {
+          left: auto;
+          right: 8px;
+        }
+        #clock {
+          font-size: 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <b>PathForge</b><small>Urban traffic lab</small
+      ><a href="PathForge.html">Alpine Valley ↗</a>
+    </header>
+    <main>
+      <section>
+        <div id="stage">
+          <nav>
+            <button id="orbit" aria-pressed="true">Orbit</button
+            ><button id="follow">Follow</button
+            ><button id="junction">Junction</button
+            ><button id="dusk">Dusk</button>
+          </nav>
+          <div id="readout">Preparing the city…</div>
+          <div id="badge">Seed 42</div>
+        </div>
+        <footer>
+          <button id="run">Pause</button><button id="step">+1 s</button
+          ><button id="reset">Reset</button
+          ><select id="rate" aria-label="Simulation speed">
+            <option value=".5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option></select
+          ><span id="clock">00:00</span>
+        </footer>
+      </section>
+      <aside>
+        <small>District 01 · v0.6</small>
+        <h1>The Living City</h1>
+        <div class="between">
+          <label for="density">Vehicles</label><output id="count">32</output>
+        </div>
+        <input id="density" type="range" min="4" max="64" value="32" step="4" />
+        <div class="row">
+          <button id="adaptive" aria-pressed="true">Adaptive</button
+          ><button id="fixed" aria-pressed="false">Fixed</button>
+        </div>
+        <p id="lesson"></p>
+        <hr />
+        <div class="between">
+          <small>Signal queues</small><small>Passed</small>
+        </div>
+        <div id="lights"></div>
+        <p>
+          Cars moving below 2 m/s within 45 m of each junction count toward its
+          queue.
+        </p>
+        <hr />
+        <small>Live measurements</small>
+        <div id="stats"></div>
+        <hr />
+        <div class="row">
+          <button id="next">Next vehicle</button><button id="eco">Eco</button>
+        </div>
+        <p>
+          Drag to orbit and pinch to zoom. Junction cycles through four
+          crossings. Changing the vehicle count restarts the experiment.
+        </p>
+      </aside>
+    </main>
+    <!-- APP -->
+  </body>
+</html>
