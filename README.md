@@ -1,10 +1,10 @@
-# PathForge · v0.4.1 · 3D navigation lab
+# PathForge · v0.5 · Intelligent Traffic · 3D navigation lab
 
-Close a bridge, switch to storm weather and watch a courier replan through a Blender-built valley. Compare seven search algorithms on the same terrain. Switch biomes, follow a fleet of three rovers or use Cinema to watch the light change through the day.
+Coordinate three deliveries through a Blender-built valley. Enable Fleet, Patrol and Heatmap to watch traffic build up at a crossing. Change destinations, close a bridge or benchmark seven search algorithms.
 
-[Download the offline lab](https://github.com/krishna3251/PathForge/raw/refs/heads/main/examples/PathForge-v0.4.1.zip) · [Live world lesson](docs/LiveWorld.md) · [First experiment](docs/ThreeLab.md)
+[Download the offline lab](https://github.com/krishna3251/PathForge/raw/refs/heads/main/examples/PathForge-v0.5.zip) · [Traffic lesson](docs/IntelligentTraffic.md) · [Live world lesson](docs/LiveWorld.md) · [First experiment](docs/ThreeLab.md)
 
-![Interactive Alpine Valley simulation with a comparison of seven planners](examples/PathForge-v0.4.1.jpg)
+![Traffic heatmap at tick 39 in Alpine Valley](examples/PathForge-v0.5.jpg)
 
 Extract the ZIP and open **PathForge.html** in a WebGL 2 browser. Try **Close next bridge** before pressing **Run**. No server or Blender installation is required.
 

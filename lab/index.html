@@ -576,6 +576,40 @@
           right: auto;
         }
       }
+      #chart > div {
+        display: grid;
+        grid-template-columns: 66px 1fr 82px;
+        gap: 8px;
+        align-items: center;
+        font-size: 12px;
+        margin: 9px 0;
+        font-variant-numeric: tabular-nums;
+      }
+      #chart > div > div {
+        background: #233649;
+        border-radius: 4px;
+      }
+      #chart i {
+        display: block;
+        height: 7px;
+        background: #5ae6bc;
+        border-radius: 4px;
+      }
+      #chart span:last-child {
+        text-align: right;
+      }
+      #trafficStats {
+        font-size: 13px;
+        color: #72ebc3;
+        margin: 11px 0 6px;
+      }
+      #roadNote {
+        margin: 0 0 12px;
+        font-size: 12px;
+      }
+      #destination {
+        margin-bottom: 10px;
+      }
     </style>
   </head>
   <body>
@@ -679,7 +713,20 @@
         </footer>
       </section>
       <aside>
-        <h2>Simulation</h2>
+        <h2>Intelligent traffic</h2>
+        <label class="label tag" for="destination">Lead delivery</label>
+        <select id="destination">
+          <option value="822">Southeast · Village</option>
+          <option value="360">Northeast · Station</option>
+          <option value="332">Northwest · Mill</option>
+        </select>
+        <div class="row">
+          <button id="patrol" aria-pressed="false">Patrol</button
+          ><button id="heat" aria-pressed="false">Heatmap</button>
+        </div>
+        <div id="trafficStats"></div>
+        <p id="roadNote"></p>
+        <hr />
         <label for="algo" class="tag label">Algorithm</label
         ><select id="algo"></select>
         <p id="explain"></p>
@@ -721,6 +768,14 @@
         <button id="trace" style="width: 100%; margin-top: 13px">
           Replay search
         </button>
+        <hr />
+        <small>Search performance</small>
+        <p>
+          Median of 5 fresh searches per planner on this grid. Excludes traffic
+          scheduling.
+        </p>
+        <button id="benchmark" style="width: 100%">Benchmark planners</button>
+        <div id="chart"></div>
       </aside>
     </main>
     <!-- APP -->

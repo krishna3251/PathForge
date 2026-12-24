@@ -15,17 +15,27 @@ export class Lab {
   biome: Biome = "alpine";
   spent = 0;
   moves = 0;
+  goal = this.world.goal;
+  setGoal(goal: number) {
+    if (goal === this.goal) return;
+    if (!this.grid.cost(goal)) throw Error("Blocked destination");
+    this.agent = new DStarLite(this.grid, this.position, goal);
+    this.goal = goal;
+  }
+  get roadGrid() {
+    return this.grid;
+  }
   get position() {
     return this.agent.position;
   }
   get arrived() {
-    return this.position === this.world.goal;
+    return this.position === this.goal;
   }
   canEdit(id: number) {
     return (
       !!this.base.cost(id) &&
       id !== this.position &&
-      id !== this.world.goal &&
+      id !== this.goal &&
       id !== this.world.start
     );
   }
@@ -83,11 +93,31 @@ export class Lab {
     if (!this.grid.cost(from) || !this.grid.cost(goal)) return [];
     return search(this.grid, from, goal, "astar").path;
   }
+  benchmark() {
+    const rows = ["dstar", ...algorithms].map((key) => {
+      const times: number[] = [];
+      for (let i = 0; i < 6; i++) {
+        const start = performance.now();
+        if (key === "dstar")
+          new DStarLite(this.grid, this.position, this.goal).plan();
+        else
+          search(
+            this.grid,
+            this.position,
+            this.goal,
+            key as (typeof algorithms)[number],
+          );
+        if (i) times.push(performance.now() - start);
+      }
+      return { key, ms: times.sort((a, b) => a - b)[2] };
+    });
+    return rows;
+  }
   compare() {
     const order: number[] = [];
     const r = this.agent.plan((id) => order.push(id));
     const results = algorithms.map((key) => {
-      const s = search(this.grid, this.position, this.world.goal, key);
+      const s = search(this.grid, this.position, this.goal, key);
       return { key, path: s.path, cost: s.pathCost, order: s.order };
     });
     if (r.cost !== results.find((s) => s.key === "dijkstra")!.cost)

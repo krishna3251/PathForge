@@ -90,10 +90,29 @@ export function rover(color) {
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.016;
   body.add(shadow);
+  body.scale.setScalar(0.72);
   let ready = false;
-  function drive(from, to, t, dt) {
-    const x = to.x - from.x,
-      z = to.z - from.z;
+  function drive(from, to, t, dt, previous, ahead) {
+    // Cubic Hermite timing: start and stop with zero velocity, cruise on straights.
+    const travel = to.clone().sub(from);
+    const incoming = from.clone().sub(previous),
+      outgoing = ahead.clone().sub(to);
+    const start =
+      incoming.lengthSq() === 0 ? 0 : incoming.dot(travel) > 0 ? 1 : 0.5;
+    const end =
+      outgoing.lengthSq() === 0 ? 0 : outgoing.dot(travel) > 0 ? 1 : 0.5;
+    const u =
+      t * t * (3 - 2 * t) +
+      start * t * (1 - t) * (1 - t) -
+      end * t * t * (1 - t);
+    const look = travel.clone().lerp(outgoing, 0.45 * u * u);
+    if (!travel.lengthSq()) look.setScalar(0);
+    tail.color.set(
+      !travel.lengthSq() || (end < 1 && t > 0.5) ? 0xff3526 : 0x811828,
+    );
+
+    const x = look.x,
+      z = look.z;
     const target = Math.atan2(x, z);
     if (!ready) {
       body.rotation.y = target;
@@ -105,10 +124,33 @@ export function rover(color) {
         Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-19 * dt));
     }
     const last = body.position.clone();
-    body.position.lerpVectors(from, to, t);
+    body.position.lerpVectors(from, to, u);
+    // Blend both sides of a right-angle turn into a short quadratic arc.
+    // At a tile boundary both segments use the same position and tangent.
+    const radius = 0.22;
+    if (travel.lengthSq()) {
+      if (
+        u < radius &&
+        incoming.lengthSq() &&
+        incoming.x * travel.x + incoming.z * travel.z === 0
+      )
+        body.position.addScaledVector(
+          travel.clone().sub(incoming),
+          (radius - u) ** 2 / (4 * radius),
+        );
+      if (
+        1 - u < radius &&
+        outgoing.lengthSq() &&
+        outgoing.x * travel.x + outgoing.z * travel.z === 0
+      )
+        body.position.addScaledVector(
+          outgoing.clone().sub(travel),
+          (radius - 1 + u) ** 2 / (4 * radius),
+        );
+    }
     body.position.y += 0.066;
     const distance = last.distanceTo(body.position);
-    for (const wheel of wheels) wheel.rotation.x += distance / 0.159;
+    for (const wheel of wheels) wheel.rotation.x += distance / (0.159 * 0.72);
     const tilt = -Math.atan2(to.y - from.y, 1);
     body.rotation.order = "YXZ";
     body.rotation.x += (tilt - body.rotation.x) * (1 - Math.exp(-12 * dt));

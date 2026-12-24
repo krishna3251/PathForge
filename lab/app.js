@@ -1,3 +1,4 @@
+import { crossing, patrolAt } from "../dist/traffic.js";
 import { Lab } from "../dist/lab.js";
 import { createView } from "./view.js";
 const $ = (id) => document.getElementById(id);
@@ -34,6 +35,51 @@ async function start() {
     choice,
     plans,
     index = 0;
+  let patrol = false,
+    heat = false,
+    ticks = 0,
+    waits = 0,
+    schedule = null,
+    history = new Map();
+  const complete = () => lab.arrived && agents.every((a) => a.id === a.goal);
+  function traffic() {
+    const list = agents.slice();
+    if (patrol)
+      list.push({
+        id: patrolAt(ticks),
+        path: [
+          patrolAt(Math.max(0, ticks - 1)),
+          patrolAt(ticks),
+          patrolAt(ticks + 1),
+          patrolAt(ticks + 2),
+        ],
+        index: 1,
+        patrol: true,
+      });
+    return list;
+  }
+  function record() {
+    for (const id of [lab.position, ...traffic().map((a) => a.id)])
+      history.set(id, (history.get(id) ?? 0) + 1);
+    if (heat) view.heat(history);
+  }
+  function graph(bench) {
+    $("chart").replaceChildren();
+    if (!bench) return;
+    const max = Math.max(0.001, ...bench.map((r) => r.ms));
+    for (const { key, ms } of bench) {
+      const row = document.createElement("div");
+      row.innerHTML =
+        "<span>" +
+        names[key] +
+        '</span><div><i style="width:' +
+        (100 * ms) / max +
+        '%"></i></div><span>' +
+        (ms === 0 ? "&lt; resolution" : ms.toFixed(2) + " ms") +
+        "</span>";
+      $("chart").append(row);
+    }
+  }
   let messageAt = 0,
     seq = 0,
     pending = false,
@@ -61,8 +107,10 @@ async function start() {
       return;
     }
     plans = data.plans;
+    schedule = data.schedule;
+    graph(data.bench);
     agents.forEach((a, i) => {
-      a.path = data.paths[i];
+      a.path = schedule?.[i + 1] ?? [];
       a.index = 0;
     });
     pending = false;
@@ -72,7 +120,11 @@ async function start() {
   const view = await createView($("view"), lab.world, (id) => {
     if (!editing || pending) return;
     say("");
-    if (agents.some((a) => a.id === id || a.goal === id) || !lab.toggle(id)) {
+    if (
+      (patrol && crossing.includes(id)) ||
+      agents.some((a) => a.id === id || a.goal === id) ||
+      !lab.toggle(id)
+    ) {
       say("Choose open ground away from the terminals and courier.");
       return;
     }
@@ -115,8 +167,19 @@ async function start() {
     compare();
   };
   function update() {
+    const final = complete();
+    $("trafficStats").textContent =
+      ticks +
+      " ticks · " +
+      waits +
+      " vehicle waits · " +
+      [lab.arrived, ...agents.map((a) => a.id === a.goal)].filter(Boolean)
+        .length +
+      "/" +
+      (agents.length + 1) +
+      " delivered";
     $("fleetinfo").textContent = agents.length
-      ? "A* escorts · " +
+      ? "CA* · " +
         agents
           .map(
             (a, i) =>
@@ -130,15 +193,15 @@ async function start() {
           .join(" · ")
       : "";
 
-    const stuck = choice.cost === null;
-    if (stuck || lab.arrived) playing = false;
+    const stuck = !schedule;
+    if (stuck || final) playing = false;
     $("run").disabled = stuck;
-    $("step").disabled = stuck || lab.arrived;
-    $("run").textContent = lab.arrived ? "Restart" : playing ? "Pause" : "Run";
+    $("step").disabled = stuck || final;
+    $("run").textContent = final ? "Restart" : playing ? "Pause" : "Run";
     $("run").dataset.running = String(playing);
     $("state").textContent = stuck
       ? "No route"
-      : lab.arrived
+      : final
         ? "Delivered"
         : playing
           ? "Moving"
@@ -159,7 +222,14 @@ async function start() {
       lab.blocks.size +
       "</b> barrier" +
       (lab.blocks.size === 1 ? "" : "s");
-    if (stuck) say("No route. Remove a barrier or use Clear all.");
+    $("roadNote").textContent = stuck
+      ? choice.cost === null
+        ? "No route. Remove a barrier or use Clear all."
+        : "No safe schedule. Try another planner, clear barriers or disable traffic."
+      : heat
+        ? "Occupancy · cyan 1 tick, amber 2–3, red 4+."
+        : "Patrol crosses the east road. Heat shows time spent on each tile.";
+    if (stuck) say($("roadNote").textContent);
   }
   function hideTrace() {
     showing = false;
@@ -171,12 +241,13 @@ async function start() {
     progress = 0;
     index = 0;
     const selected = $("algo").value;
-    choice = plans.find((r) => r.key === selected);
+    const plan = plans.find((r) => r.key === selected);
+    choice = { ...plan, path: schedule?.[0] ?? [] };
     $("rows").innerHTML = plans
       .map(
         (r) =>
           '<tr class="' +
-          (r === choice ? "active" : "") +
+          (r === plan ? "active" : "") +
           '"><td>' +
           names[r.key] +
           "</td><td>" +
@@ -190,14 +261,18 @@ async function start() {
       .join("");
     $("explain").textContent = lessons[selected];
     $("trace").disabled = !choice.order.length;
-    view.route(choice.path, lab.blocks);
+    view.route(plan.path, lab.blocks, lab.goal, agents);
     update();
   }
-  function compare(reset = false) {
+  function compare(reset = false, benchmark = false) {
     pending = true;
     for (const id of ["run", "step", "bridge", "trace"]) $(id).disabled = true;
     $("state").textContent = "Planning";
     worker.postMessage({
+      selected: $("algo").value,
+      goal: lab.goal,
+      phase: patrol ? ticks : null,
+      benchmark,
       seq: ++seq,
       reset,
       moves,
@@ -230,25 +305,42 @@ async function start() {
     moves = [];
     progress = 0;
     index = 0;
-    pressed("fleet", false);
+    patrol = heat = false;
+    ticks = waits = 0;
+    history = new Map();
+    record();
+    view.heat(new Map());
+    for (const id of ["fleet", "patrol", "heat"]) pressed(id, false);
+    $("destination").value = String(lab.goal);
     $("biome").value = "alpine";
     document.querySelector("h1").textContent = "Alpine Valley";
     compare(true);
   }
   function step() {
-    if (index + 1 >= choice.path.length) return;
-    lab.move(choice.path[++index]);
-    moves.push(lab.position);
-    for (const agent of agents)
-      if (agent.index + 1 < agent.path.length)
-        agent.id = agent.path[++agent.index];
+    if (!schedule || complete()) return;
+    if (index + 1 < choice.path.length) {
+      const next = choice.path[++index];
+      if (next === lab.position) waits++;
+      else {
+        lab.move(next);
+        moves.push(next);
+      }
+    }
+    for (const a of agents)
+      if (a.index + 1 < a.path.length) {
+        const next = a.path[++a.index];
+        if (a.id === next) waits++;
+        a.id = next;
+      }
+    ticks++;
+    record();
     progress = 0;
     update();
-    if (lab.arrived)
-      say("Delivered in " + lab.moves + " moves · Cost " + lab.spent);
+    if (complete())
+      say("Fleet finished · Lead " + lab.moves + " moves · Cost " + lab.spent);
   }
   $("run").onclick = () => {
-    if (lab.arrived) {
+    if (complete()) {
       reset();
       playing = true;
       return;
@@ -268,8 +360,7 @@ async function start() {
     say("");
     compare();
   };
-  $("algo").onchange = () =>
-    pending || (lab.moves && index) ? compare() : select();
+  $("algo").onchange = () => compare();
   $("orbit").onclick = $("home").onclick = () => camera("orbit");
   $("follow").onclick = () => camera("follow");
   $("quick").onclick = $("edit").onclick = () => edit(!editing);
@@ -318,20 +409,52 @@ async function start() {
     view.quality(eco);
     pressed("eco", eco);
   };
+  $("destination").onchange = () => {
+    const goal = Number($("destination").value);
+    if (lab.blocks.has(goal)) {
+      $("destination").value = String(lab.goal);
+      say("Clear the barrier on that destination first.");
+      return;
+    }
+    lab.setGoal(goal);
+    compare();
+  };
+  $("benchmark").onclick = () => compare(false, true);
+  $("heat").onclick = () => {
+    heat = !heat;
+    pressed("heat", heat);
+    view.heat(heat ? history : new Map());
+    if (!pending) update();
+  };
+  $("patrol").onclick = () => {
+    if (
+      !patrol &&
+      (crossing.some((id) => lab.blocks.has(id)) ||
+        [lab.position, ...agents.map((a) => a.id)].includes(patrolAt(ticks)))
+    ) {
+      say("Patrol lane blocked or occupied. Clear it first.");
+      return;
+    }
+    patrol = !patrol;
+    pressed("patrol", patrol);
+    compare();
+  };
   $("fleet").onclick = () => {
     if (agents.length) agents = [];
     else {
       if (
-        [332, 360, lab.world.start, lab.world.goal].some((id) =>
-          lab.blocks.has(id),
+        [332, 360, 821, 795].some(
+          (id) =>
+            lab.blocks.has(id) ||
+            ([332, 360].includes(id) && lab.position === id),
         )
       ) {
         say("Clear barriers on the escort terminals first.");
         return;
       }
       agents = [
-        { id: 332, goal: lab.world.goal, path: [], index: 0 },
-        { id: 360, goal: lab.world.start, path: [], index: 0 },
+        { id: 332, goal: 821, path: [], index: 0 },
+        { id: 360, goal: 795, path: [], index: 0 },
       ];
     }
     pressed("fleet", !!agents.length);
@@ -375,7 +498,14 @@ async function start() {
     if (now > messageAt && $("status").textContent)
       $("status").textContent = "";
     if (playing && !pending) {
-      progress += dt * 4 * Number($("speed").value);
+      // Share one clock, even when a vehicle brakes for a turn.
+      const turning = [{ path: choice.path, index }, ...traffic()].some(
+        ({ path, index: i }) => {
+          const [a, b, c] = path.slice(i, i + 3);
+          return c !== undefined && b - a !== c - b;
+        },
+      );
+      progress += dt * (turning ? 2.8 : 4) * Number($("speed").value);
       while (progress >= 1 && playing) {
         const rest = progress - 1;
         step();
@@ -392,9 +522,11 @@ async function start() {
       progress,
       lab.weather,
       dt,
-      agents,
+      traffic(),
       lab.biome,
       hour,
+      choice.path,
+      index,
     );
     requestAnimationFrame(tick);
   }

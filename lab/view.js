@@ -142,8 +142,9 @@ export async function createView(host, world, onTile) {
     return group;
   }
   const target = marker(0xff4161, 0.66);
-  const cars = [0x27ffcd, 0xff8933, 0x9f86ff].map(rover);
+  const cars = [0x27ffcd, 0xff8933, 0x9f86ff, 0x43baff].map(rover);
   for (const car of cars) scene.add(car.body);
+  const depots = [marker(0xff8933, 0.45), marker(0x9f86ff, 0.45)];
   const bot = cars[0].body;
   target.position.copy(pos(goal));
   target.position.y += 0.35;
@@ -183,7 +184,34 @@ export async function createView(host, world, onTile) {
     mesh.instanceMatrix.needsUpdate = true;
     mesh.boundingSphere = null;
   }
-  function route(path, closed) {
+  const heatTiles = instances(
+    new T.BoxGeometry(0.94, 0.06, 0.94),
+    new T.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0.8,
+      depthWrite: false,
+    }),
+  );
+  function heat(history) {
+    populate(heatTiles, [...history.keys()], 0.19);
+    let i = 0;
+    for (const n of history.values())
+      heatTiles.setColorAt(
+        i++,
+        new T.Color(n >= 4 ? 0xff3d56 : n >= 2 ? 0xff9c32 : 0x28dbff),
+      );
+    if (heatTiles.instanceColor) heatTiles.instanceColor.needsUpdate = true;
+  }
+  function route(path, closed, destination, agents) {
+    target.position.copy(pos(destination));
+    target.position.y += 0.35;
+    depots.forEach((d, i) => {
+      d.visible = !!agents[i];
+      if (d.visible) {
+        d.position.copy(pos(agents[i].goal));
+        d.position.y += 0.24;
+      }
+    });
     populate(blocks, [...closed], 0.69);
     line.geometry.dispose();
     line.visible = path.length > 1;
@@ -255,18 +283,16 @@ export async function createView(host, world, onTile) {
     }),
   );
   scene.add(rain);
-  function frame(from, to, frac, mode, dt, agents, biome, hour) {
-    cars[0].drive(pos(from), pos(to), frac, dt);
-    for (let i = 1; i < cars.length; i++) {
-      const agent = agents[i - 1];
-      cars[i].body.visible = !!agent;
-      if (agent)
-        cars[i].drive(
-          pos(agent.id),
-          pos(agent.path[agent.index + 1] ?? agent.id),
-          frac,
-          dt,
-        );
+  function frame(from, to, frac, mode, dt, agents, biome, hour, path, index) {
+    const vehicles = [{ id: from, path, index }, ...agents];
+    for (const car of cars) car.body.visible = false;
+    for (const [i, a] of vehicles.entries()) {
+      const car = cars[a.patrol ? 3 : i];
+      car.body.visible = true;
+      const next = i === 0 ? to : (a.path[a.index + 1] ?? a.id);
+      const previous = a.path[a.index - 1] ?? a.id;
+      const ahead = a.path[a.index + 2] ?? next;
+      car.drive(pos(a.id), pos(next), frac, dt, pos(previous), pos(ahead));
     }
     if (cameraStyle === "orbit" && !returning) {
       orbit.update();
@@ -311,6 +337,7 @@ export async function createView(host, world, onTile) {
   }
   return {
     frame,
+    heat,
     route,
     cameraMode,
     quality,
