@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PathForge · Autonomous Mobility</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #0b151e;
+        color: #e9f2f6;
+        font:
+          14px system-ui,
+          sans-serif;
+        --mint: #77efd1;
+        --dim: #a4b6c5;
+        --edge: #293c4b;
+        color-scheme: dark;
+      }
+      header,
+      nav,
+      .row,
+      footer,
+      .between {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      header {
+        height: 64px;
+        padding: 0 24px;
+        border-bottom: 1px solid var(--edge);
+        gap: 22px;
+      }
+      header b {
+        font-size: 21px;
+        letter-spacing: -1px;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        margin-right: auto;
+      }
+      a {
+        color: #b6c9d8;
+        text-decoration: none;
+        font-size: 13px;
+      }
+      a:hover,
+      header strong {
+        color: var(--mint);
+      }
+      main {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 330px;
+        height: calc(100dvh - 64px);
+      }
+      section {
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) auto;
+        min-width: 0;
+      }
+      #stage {
+        position: relative;
+        overflow: hidden;
+        background: #17364b;
+      }
+      canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+      }
+      nav,
+      #readout,
+      #badge {
+        position: absolute;
+        z-index: 1;
+        left: 16px;
+        background: #091723eb;
+        padding: 5px;
+        border-radius: 10px;
+        border: 1px solid #ffffff26;
+      }
+      nav {
+        top: 16px;
+      }
+      #readout,
+      #badge {
+        bottom: 16px;
+        padding: 10px 12px;
+        font: 12px monospace;
+        pointer-events: none;
+      }
+      #badge {
+        left: auto;
+        right: 16px;
+      }
+      button,
+      select {
+        background: #1b2d3c;
+        border: 1px solid #374c5b;
+        border-radius: 7px;
+        padding: 10px 12px;
+        color: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: var(--mint);
+      }
+      button[aria-pressed="true"] {
+        background: #173e39;
+        color: var(--mint);
+        border-color: #377f70;
+      }
+      nav button {
+        background: transparent;
+        border-color: transparent;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      footer {
+        padding: 13px 16px;
+        border-top: 1px solid var(--edge);
+        flex-wrap: wrap;
+      }
+      #run {
+        background: var(--mint);
+        color: #0b201b;
+        min-width: 78px;
+      }
+      aside {
+        border-left: 1px solid var(--edge);
+        overflow: auto;
+        padding: 23px;
+        background: #101e2a;
+      }
+      h1 {
+        font-size: 25px;
+        letter-spacing: -0.9px;
+        margin: 5px 0 15px;
+      }
+      small,
+      label {
+        font-size: 11px;
+        letter-spacing: 1.25px;
+        text-transform: uppercase;
+        color: var(--dim);
+      }
+      .row > * {
+        flex: 1;
+      }
+      .between {
+        justify-content: space-between;
+      }
+      strong,
+      output {
+        color: var(--mint);
+        font-variant-numeric: tabular-nums;
+      }
+      hr {
+        border: 0;
+        border-bottom: 1px solid var(--edge);
+        margin: 18px 0;
+      }
+      p {
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--dim);
+        margin: 10px 0;
+      }
+      #stats {
+        line-height: 2;
+        font-size: 13px;
+      }
+      #clock {
+        margin-left: auto;
+        font: 14px monospace;
+      }
+      #goal,
+      aside button {
+        width: 100%;
+        margin-top: 9px;
+        text-align: left;
+      }
+      #gps {
+        line-height: 1.8;
+        color: var(--mint);
+        font-weight: 500;
+      }
+      #event {
+        color: #ffc17a;
+      }
+      #signal {
+        font-size: 12px;
+      }
+      #route {
+        background: #0a1620;
+        padding: 13px;
+        border-radius: 9px;
+        border: 1px solid var(--edge);
+      }
+      @media (max-width: 800px) {
+        main {
+          display: block;
+          height: auto;
+        }
+        #stage {
+          height: 56dvh;
+          min-height: 350px;
+        }
+        aside {
+          border: none;
+          padding: 18px;
+        }
+        header {
+          padding: 0 12px;
+          height: 54px;
+          gap: 11px;
+        }
+        header strong {
+          display: none;
+        }
+        header b {
+          font-size: 17px;
+        }
+        footer {
+          padding: 10px 8px;
+          gap: 5px;
+        }
+        button,
+        select {
+          padding: 8px;
+        }
+        nav {
+          top: 9px;
+          left: 9px;
+          gap: 2px;
+        }
+        #badge,
+        #readout {
+          bottom: 8px;
+          font-size: 10px;
+          padding: 7px;
+          left: 8px;
+        }
+        #badge {
+          left: auto;
+          right: 8px;
+        }
+        #clock {
+          font-size: 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <b
+        ><svg
+          width="29"
+          height="26"
+          viewBox="0 0 30 26"
+          fill="none"
+          stroke="#77efd1"
+          stroke-linejoin="round"
+          stroke-width="2"
+        >
+          <path
+            d="M1 23 12 3 17 12 21 6 29 23Z M8 23 13 14 18 23 M17 12 23 23"
+          /></svg
+        >PathForge</b
+      ><strong>Mobility</strong><a href="City.html">Living City</a
+      ><a href="PathForge.html">Alpine Valley</a>
+    </header>
+    <main>
+      <section>
+        <div id="stage">
+          <nav>
+            <button id="orbit" aria-pressed="true">Orbit</button
+            ><button id="follow">Follow</button
+            ><button id="circle">Circle</button
+            ><button id="night" aria-pressed="true">Night</button>
+          </nav>
+          <div id="readout">Preparing the district…</div>
+          <div id="badge">12 vehicles</div>
+        </div>
+        <footer>
+          <button id="run">Pause</button><button id="step">+1 s</button
+          ><button id="reset">Reset</button
+          ><select id="rate" aria-label="Simulation speed">
+            <option value=".5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option></select
+          ><span id="clock">00:00</span>
+        </footer>
+      </section>
+      <aside>
+        <small>District 02 · v0.7</small>
+        <h1>Autonomous Mobility</h1>
+        <div id="route">
+          <div class="between">
+            <label for="goal">Lead SUV</label><strong>A* GPS</strong>
+          </div>
+          <select id="goal"></select>
+          <div id="gps"></div>
+        </div>
+        <p>
+          Follow the mint SUV. It picks a new destination after each arrival.
+        </p>
+        <hr />
+        <small>Street events</small>
+        <button id="incident">Close next road</button>
+        <button id="rescue">Dispatch to hospital</button>
+        <button id="cross">Request pedestrian crossing</button>
+        <p id="event" role="status">
+          Routes update at the next junction. Traffic already on a closed road
+          can exit.
+        </p>
+        <hr />
+        <div class="between">
+          <small>Fleet activity</small><strong id="signal">Live</strong>
+        </div>
+        <div id="stats"></div>
+        <p>
+          Drag to orbit. Scroll or pinch to zoom. Use Circle to watch drivers
+          merge at the roundabout.
+        </p>
+      </aside>
+    </main>
+    <!-- APP -->
+  </body>
+</html>

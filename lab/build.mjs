@@ -49,3 +49,26 @@ await writeFile(
   ),
 );
 console.log("Open generated/City.html for the urban simulation");
+
+const mobility = await build({
+  loader: { ".glb": "binary" },
+  entryPoints: ["lab/mobility.js"],
+  bundle: true,
+  write: false,
+  format: "iife",
+  target: "es2022",
+  minify: true,
+  legalComments: "inline",
+});
+const shell = await readFile("lab/mobility.html", "utf8");
+await writeFile(
+  "generated/index.html",
+  shell.replace(
+    "<!-- APP -->",
+    () =>
+      `<!-- ${license} --><script>${mobility.outputFiles[0].text.replace(/<\/script/gi, "<\\/script")}</script>`,
+  ),
+);
+await mkdir("web", { recursive: true });
+for (const file of ["index.html", "City.html", "PathForge.html"])
+  await writeFile("web/" + file, await readFile("generated/" + file));

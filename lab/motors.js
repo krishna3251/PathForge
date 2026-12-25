@@ -111,11 +111,12 @@ export function motors(scene) {
       const far = camera.position.distanceToSquared(obj.position) > 145 ** 2;
       obj.rotation.set(c.roll, -yaw, c.pitch, "YZX");
       obj.updateMatrix();
-      put(
-        shapes[c.type][+far],
-        obj.matrix,
-        c.type === 2 ? 0xffac23 : paints[i % paints.length],
-      );
+      if (!c.custom)
+        put(
+          shapes[c.type][+far],
+          obj.matrix,
+          c.type === 2 ? 0xffac23 : paints[i % paints.length],
+        );
       for (const side of [-1, 1]) {
         local.position.set(-c.length / 2, 0.82, side * 0.68);
         local.rotation.set(0, 0, 0);

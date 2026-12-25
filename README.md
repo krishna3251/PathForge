@@ -1,4 +1,23 @@
-# PathForge · v0.6 · The Living City
+# PathForge · v0.7 · Autonomous Mobility
+
+Drive a 12-vehicle simulation through nine junctions with a central roundabout. Follow the mint response SUV, switch between day and night, request a pedestrian crossing or dispatch the SUV to the hospital. Open **Living City** and **Alpine Valley** for the earlier experiments.
+
+### First experiment
+
+1. Click **Reset**, then **Pause**. The lead SUV is driving from University toward Circle. Its destination is Market.
+2. Click **Close next road**. The route from Circle to Market now goes through Gardens and Stadium. A* uses the existing minimum heap to explore the road graph, excluding the closed link in both directions.
+3. Press **Run** and **Follow** to watch a pass and a merge. Cars already on a closed link finish that segment. When it empties a barrier marks it.
+4. Request a pedestrian crossing. Once the junction clears, vehicles yield for five simulation seconds. Hospital dispatch can change a signal after the crossing and any vehicle already inside have cleared.
+
+Each driver selects another destination after arrival. The simulation uses a dedicated passing lane under limited conditions, exclusive intersection reservations and a single vehicle at a time in the roundabout. A footprint overlap pauses the experiment. This is an educational model with scripted road events and simplified vehicle motion.
+
+### Build V0.7
+
+Run `npm ci`, `npm test` and `npm run lab` with Node.js 22 or 24. Open `web/index.html` or serve the three files under `web/` together. Vercel builds the same directory with [vercel.json](vercel.json). To rebuild the SUV mesh, run `blender -b --factory-startup --python-exit-code 1 -P blender/response.py` before building the lab.
+
+[Navigation model](lab/navigation.mjs) · [Navigation tests](tests/navigation.test.mjs) · [Blender model source](blender/response.py)
+
+## PathForge · v0.6 · The Living City
 
 Run 4–64 cars, trucks and buses on two curved boulevards. Compare fixed and adaptive traffic signals at four junctions, then follow a vehicle through the Blender-generated district.
 

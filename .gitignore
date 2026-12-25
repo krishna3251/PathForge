@@ -158,3 +158,4 @@ vite.config.ts.timestamp-*
 /generated/
 
 __pycache__/
+/web/
