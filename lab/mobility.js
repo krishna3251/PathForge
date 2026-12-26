@@ -1,3 +1,4 @@
+import { classroom } from "./lessons.js";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -96,7 +97,7 @@ async function start() {
   route.renderOrder = 4;
   scene.add(route);
   let sim = create(),
-    night = true,
+    night = false,
     mode = "orbit",
     running = true,
     time = 0,
@@ -139,17 +140,34 @@ async function start() {
     light();
   };
   $("run").onclick = () => play(!running);
-  $("reset").onclick = () => {
+  $("passing").onclick = () => {
+    sim.allowPass = !sim.allowPass;
+    press("passing", sim.allowPass);
+    say(
+      sim.allowPass
+        ? "The SUV will assess the next opportunity."
+        : "Current manoeuvres finish before passing is disabled.",
+    );
+  };
+  $("space").oninput = () => {
+    sim.headway = +$("space").value;
+    $("seconds").textContent = sim.headway.toFixed(1) + " s";
+  };
+  function reset(run) {
     sim = create();
     time = 0;
     crash = null;
-    play(true);
+    play(run);
+    $("space").value = 1.2;
+    $("space").oninput();
+    press("passing", true);
     say("New fleet dispatched.");
     view("orbit");
-  };
+  }
   function tick() {
     if (crash) return;
     advance(sim);
+    const stop = coach.tick();
     if ((crash = detect(sim))) {
       play(false);
       say(
@@ -158,10 +176,11 @@ async function start() {
           ". Reset to restart.",
       );
     }
+    return stop || crash;
   }
   $("step").onclick = () => {
     play(false);
-    for (let i = 0; i < 60; i++) tick();
+    for (let i = 0; i < 60; i++) if (tick()) break;
   };
   names.forEach((n, i) => $("goal").add(new Option(n, i)));
   $("goal").onchange = () => {
@@ -190,6 +209,9 @@ async function start() {
   $("cross").onclick = () => {
     const c = sim.cars[0],
       i = c.b === 4 ? (c.curve ? c.next : (c.plan[1] ?? 1)) : c.b;
+    walk(i);
+  };
+  function walk(i) {
     sim.lights[i].request = true;
     say(
       "Walk requested at " +
@@ -200,9 +222,11 @@ async function start() {
     controls.enabled = false;
     walkNode = i;
     for (const id of ["orbit", "follow", "circle"]) press(id, false);
-  };
+  }
   let walkNode = 0;
+  const coach = classroom({ scene: () => sim, reset, play, view, walk });
   function report(c) {
+    coach.report(sim, c);
     $("clock").textContent = [
       Math.floor(sim.time / 60),
       Math.floor((sim.time + 0.00001) % 60),
@@ -257,6 +281,13 @@ async function start() {
     }
     gold.opacity = mode === "follow" ? 0.15 : 0.85;
   }
+  const indicators = new T.InstancedMesh(
+    new T.SphereGeometry(0.14, 8, 6),
+    new T.MeshBasicMaterial({ color: 0xffae12 }),
+    2,
+  );
+  indicators.frustumCulled = false;
+  scene.add(indicators);
   const cars = sim.cars.map((c, i) => ({
     l: { point: (s) => pose(sim.cars[i], s) },
     custom: i === 0,
@@ -272,20 +303,58 @@ async function start() {
     }
     if (running) time += delta * Number($("rate").value);
     while (time >= 1 / 60) {
-      tick();
+      if (tick()) {
+        time = 0;
+        break;
+      }
       time -= 1 / 60;
     }
     const c = sim.cars[0],
       p = pose(c),
       f = new T.Vector3(Math.cos(p.yaw), 0, Math.sin(p.yaw));
-    suv.position.set(p.x, 0.1, p.z);
+    suv.position.set(p.x, 0.1 + c.heave, p.z);
     suv.rotation.set(c.roll, -p.yaw, c.pitch, "YZX");
     beacon.visible = c.emergency;
     beacon.material.color.set((sim.time * 6) % 2 < 1 ? 0x258cff : 0xff3131);
+    indicators.visible =
+      !!c.pass && c.stage !== "alongside" && sim.time % 0.7 < 0.38;
+    if (indicators.visible) {
+      const side = c.stage === "return" ? 0.87 : -0.87;
+      for (let j = 0; j < 2; j++) {
+        obj.scale.setScalar(1);
+        obj.position.set(
+          p.x + f.x * (j ? 2.16 : -2.16) - side * f.z,
+          1,
+          p.z + f.z * (j ? 2.16 : -2.16) + side * f.x,
+        );
+        obj.updateMatrix();
+        indicators.setMatrixAt(j, obj.matrix);
+      }
+      indicators.instanceMatrix.needsUpdate = true;
+    }
     beam.position.copy(suv.position).addScaledVector(f, 2.25);
     beam.position.y = 1.1;
     beam.target.position.copy(suv.position).addScaledVector(f, 12);
-    if (mode === "orbit") {
+    if (mode === "study") {
+      const truck = pose(sim.cars[1]);
+      const aim = new T.Vector3((p.x + truck.x) / 2, 0, (p.z + truck.z) / 2);
+      const desired = aim
+        .clone()
+        .add(
+          new T.Vector3(-6, 34, 18).multiplyScalar(
+            camera.aspect < 1 ? 1.22 : 1,
+          ),
+        );
+      if (sim.time < 0.3) {
+        focus.copy(aim);
+        camera.position.copy(desired);
+      }
+      const ease = 1 - Math.exp(-delta * 5);
+      focus.lerp(aim, ease);
+      camera.position.lerp(desired, ease);
+      camera.lookAt(focus);
+      if (sim.time > 8) view("follow");
+    } else if (mode === "orbit") {
       controls.update();
       focus.copy(controls.target);
     } else {
@@ -339,6 +408,22 @@ async function start() {
     });
     headlights.instanceMatrix.needsUpdate =
       pool.instanceMatrix.needsUpdate = true;
+    camera.updateMatrixWorld();
+    for (const [k, i] of [
+      ["ident", 0],
+      ["other", 1],
+    ]) {
+      $(k).hidden = mode !== "study";
+      if (mode !== "study") continue;
+      const v = sim.cars[i],
+        pt = pose(v);
+      const ndc = new T.Vector3(pt.x, i ? 4.6 : 3, pt.z).project(camera);
+      $(k).style.left = (ndc.x + 1) * 50 + "%";
+      const passing = Math.abs(p.x - pose(sim.cars[1]).x) < 10;
+      $(k).style.top = (1 - ndc.y) * 50 + (passing && i ? 14 : 0) + "%";
+      $(k).textContent =
+        (i ? "Truck" : "SUV") + " · " + Math.round(v.v * 3.6) + " km/h";
+    }
     city(sim, night);
     fleet(cars, camera);
     if (now - last > 130) {

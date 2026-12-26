@@ -1,3 +1,10 @@
+import {
+  assessPass,
+  changeLane,
+  followSpeed,
+  gap,
+  integrate,
+} from "./driving.mjs";
 import { MinHeap } from "../dist/heap.js";
 import { kinds } from "./streets.mjs";
 import { Vector3, CatmullRomCurve3 } from "three";
@@ -82,6 +89,9 @@ function turn(a, b, c) {
 export function create() {
   const sim = {
     cars: [],
+    allowPass: true,
+    headway: 1.2,
+    truckSpeed: 2,
     time: 0,
     delivered: 0,
     passes: 0,
@@ -121,10 +131,15 @@ export function create() {
       goal,
       type,
       ...kinds[type],
-      s: id === 0 ? 19 : id === 1 ? 32 : 21 + id * 3,
-      v: id === 0 ? 10 : id === 1 ? 3 : 5,
+      s: id === 0 ? 18 : id === 1 ? 33 : 21 + id * 3,
+      v: id === 0 ? 9.1 : id === 1 ? sim.truckSpeed : 5,
       aLong: 0,
       shift: 0,
+      lateral: 0,
+      lastLat: 0,
+      spring: 0,
+      bend: 0,
+      action: "Cruising",
       spin: 0,
       roll: 0,
       pitch: 0,
@@ -144,7 +159,9 @@ function replan(sim, c) {
     origin,
     c.goal,
     sim.closed,
-    (a, b) => sim.cars.filter((o) => o.a === a && o.b === b).length * 7,
+    (a, b) =>
+      sim.cars.filter((o) => o.a === a && o.b === b).length * 7 +
+      (b === 4 ? 12 : 0),
   );
 }
 function refresh(sim) {
@@ -197,7 +214,15 @@ export function advance(sim, dt = 1 / 60) {
       l.walk = Math.max(0, l.walk - dt);
       continue;
     }
-    if (l.owner) continue;
+    if (l.owner || l.reserved) continue;
+    if (l.amber > 0) {
+      l.amber = Math.max(0, l.amber - dt);
+      if (l.amber === 0) {
+        l.axis = 1 - l.axis;
+        l.age = 0;
+      }
+      continue;
+    }
     if (l.request) {
       l.request = false;
       l.walk = 5;
@@ -205,121 +230,138 @@ export function advance(sim, dt = 1 / 60) {
       continue;
     }
     const urgent = cars.find(
-      (c) => c.emergency && !c.curve && c.b === i && c.s > 35,
+      (c) => c.emergency && !c.curve && c.b === i && c.s > 24,
     );
     if (i !== 4 && urgent) {
       const axis = nodes[urgent.a].x === nodes[i].x ? 1 : 0;
       if (l.axis !== axis) {
-        l.axis = axis;
+        l.amber = 1.4;
         sim.priority++;
       }
       l.age = 0;
-    } else if (l.age > 6) {
-      l.axis = 1 - l.axis;
+    } else if (l.age > 6 && i !== 4) {
+      l.amber = 1.4;
       l.age = 0;
     }
   }
-  for (const c of cars) {
+  // Prefer the longest waiting approach after emergency priority.
+  for (const c of cars)
+    c.waitAge = !c.curve && c.s > 52 ? (c.waitAge || 0) + dt : 0;
+  const ordered = [...cars].sort(
+    (a, b) =>
+      Number(b.emergency) - Number(a.emergency) || b.waitAge - a.waitAge,
+  );
+  for (const c of ordered) {
     const l = lights[c.b];
     let limit = Infinity,
-      want = c.curve ? 6 : c.emergency ? 16 : c.speed;
+      want = c.emergency ? 16 : c.speed;
+    c.bend = 0;
+    c.action = "Cruising";
     if (!c.curve) {
+      const lane = cars.filter(
+        (o) => o !== c && !o.curve && o.a === c.a && o.b === c.b,
+      );
+      const front = lane.filter((o) => o.s > c.s).sort((a, b) => a.s - b.s)[0];
+      if (c.id === 1 && c.a === 3 && c.b === 4 && !c.journeys)
+        want = sim.truckSpeed;
+      if (front && !c.pass) {
+        c.check = assessPass(c, front, lane, sim.allowPass);
+        if (c.check.ok) {
+          c.pass = front;
+          c.phase = 0;
+          c.stage = "out";
+          c.aborted = false;
+        }
+      }
+      if (c.pass) {
+        changeLane(sim, c, dt);
+        want = 9.3;
+      } else c.lateral = 0;
+      if (front && !c.pass && Math.abs(front.shift - c.shift) < 2.6) {
+        const space = gap(c, front);
+        limit = Math.min(limit, space - 1.5);
+        const follow = followSpeed(c, front, space, sim.headway);
+        if (follow < want) {
+          want = follow;
+          c.action = "Following";
+        }
+      }
+      if (lane.some((o) => o.pass === c)) want = Math.min(want, c.v);
       if (l.owner && l.owner.a === c.a)
         limit = Math.min(
           limit,
           66 - c.s - (l.owner.length + c.length) / 2 - 1.7,
         );
-      const lane = cars.filter(
-        (o) => o !== c && !o.curve && o.a === c.a && o.b === c.b,
-      );
-      const front = lane.filter((o) => o.s > c.s).sort((a, b) => a.s - b.s)[0];
-      if (
-        !c.pass &&
-        front &&
-        lane.length === 1 &&
-        c.s < 25 &&
-        front.s - c.s < 16 &&
-        c.v > front.v + 3 &&
-        front.v < 6
-      ) {
-        c.pass = front;
-        c.passStage = 1;
-      }
-      if (c.pass) {
-        if (
-          c.pass.curve ||
-          c.pass.b !== c.b ||
-          c.s - c.pass.s > (c.length + c.pass.length) / 2 + 2
-        )
-          c.passStage = 2;
-        const old = c.shift;
-        c.blend = Math.max(
-          0,
-          Math.min(
-            1,
-            (c.blend || 0) + (c.passStage === 1 ? 1 : -1) * dt * 0.85,
-          ),
-        );
-        c.shift = 3.6 * c.blend * c.blend * (3 - 2 * c.blend);
-        c.lateral = (c.shift - old) / dt;
-        if (c.passStage === 2 && c.shift === 0) {
-          c.pass = null;
-          sim.passes++;
-        }
-      } else c.lateral = 0;
-      if (c.id === 1 && sim.time < 6) want = 3;
-      if (front && Math.abs(front.shift - c.shift) < 2.7)
-        limit = Math.min(
-          limit,
-          front.s - c.s - (front.length + c.length) / 2 - 1.7,
-        );
-      if (
-        c.s >= 65.98 &&
-        !c.pass &&
+      const green =
+        c.b === 4 ||
+        (!l.amber && l.axis === Number(nodes[c.a].x === nodes[c.b].x));
+      const clearExit = (next) =>
+        next !== undefined &&
+        !cars.some((o) => o.a === c.b && o.b === next && !o.curve && o.s < 32);
+      const entry =
+        green &&
         !l.owner &&
         !l.walk &&
         !l.request &&
-        (c.b === 4 || l.axis === Number(nodes[c.a].x === nodes[c.b].x))
-      ) {
+        !l.reserved &&
+        !c.pass &&
+        !front;
+      // Reserve the last 8 metres so the signal cannot switch during entry.
+      if (entry && c.s > 58 && clearExit(c.plan[1])) l.reserved = c;
+      let rolling = l.reserved === c;
+      if (c.s >= (rolling ? 66 : 65.98) && (rolling || entry)) {
         if (c.b === c.goal) {
           sim.delivered++;
           c.journeys++;
           c.goal = (c.b + 3 + (c.id % 5)) % 9;
-          if (c.emergency) c.emergency = false;
+          c.emergency = false;
         }
         replan(sim, c);
         const next = c.plan[1];
-        if (
-          next !== undefined &&
-          !cars.some((o) => o.a === c.b && o.b === next && !o.curve && o.s < 32)
-        ) {
+        l.reserved = null;
+        rolling = false;
+        if (clearExit(next)) {
           l.owner = c;
           c.next = next;
           c.curve = turn(c.a, c.b, next);
           c.len = c.curve.getLength();
-          c.s = 0;
+          c.s = Math.max(0, c.s - 66);
         }
       }
-      if (!c.curve) limit = Math.min(limit, 66 - c.s);
+      if (!c.curve) {
+        const remaining = 66 - c.s;
+        if (!rolling) limit = Math.min(limit, remaining);
+        const cap = Math.sqrt(
+          Math.max(0, (rolling ? 4.5 ** 2 : 0) + 2 * c.brake * remaining),
+        );
+        if (cap < want && !c.pass)
+          c.action =
+            l.walk || l.request
+              ? "Yielding to walkers"
+              : l.owner
+                ? "Waiting for traffic"
+                : !green
+                  ? "Signal ahead"
+                  : "Slowing for a turn";
+        want = Math.min(want, cap);
+      }
     }
-    if (c.curve) want = 6;
-    want = Math.min(want, Math.sqrt(Math.max(0, 7 * limit)));
-    c.aLong = Math.max(-4, Math.min(c.thrust, (want - c.v) * 3));
-    const ds = Math.min(
-      Math.max(0, limit),
-      Math.max(0, c.v + c.aLong * dt) * dt,
-    );
-    c.v = ds / dt;
-    c.s += ds;
-    c.spin += ds / 0.35;
-    c.pitch += (c.aLong * 0.008 - c.pitch) * dt * 6;
-    c.roll += ((c.lateral || 0) * 0.016 - c.roll) * dt * 5;
+    if (c.curve) {
+      const a = c.curve.getTangentAt(Math.max(0, (c.s - 0.75) / c.len)),
+        b = c.curve.getTangentAt(Math.min(1, (c.s + 0.75) / c.len));
+      c.bend = (a.x * b.z - a.z * b.x) / 1.5;
+      want = Math.min(6.5, Math.sqrt(2.5 / Math.max(0.01, Math.abs(c.bend))));
+      c.action = c.b === 4 ? "In the roundabout" : "Crossing junction";
+    }
+    if (Number.isFinite(limit))
+      want = Math.min(want, Math.sqrt(2 * c.brake * Math.max(0, limit)));
+    integrate(c, want, limit, dt);
     if (c.curve && c.s >= c.len) {
       l.owner = null;
       c.a = c.b;
       c.b = c.next;
       c.curve = null;
-      c.s = 18;
+      c.s = 18 + Math.max(0, c.s - c.len);
       replan(sim, c);
     }
   }

@@ -250,7 +250,15 @@ export function metro(scene) {
         go = !l.walk && l.axis === axis;
       lights.setColorAt(
         k,
-        new T.Color(go === !!r ? (go ? 0x40ffb9 : 0xff3827) : 0x1e2637),
+        new T.Color(
+          go === !!r
+            ? go
+              ? l.amber
+                ? 0xffae24
+                : 0x40ffb9
+              : 0xff3827
+            : 0x1e2637,
+        ),
       );
     });
     lights.instanceColor.needsUpdate = true;

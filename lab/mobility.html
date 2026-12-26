@@ -257,6 +257,209 @@
           font-size: 12px;
         }
       }
+      [hidden] {
+        display: none !important;
+      }
+      main {
+        grid-template-columns: minmax(0, 1fr) 372px;
+      }
+      aside {
+        padding: 18px 21px;
+      }
+      header #account {
+        color: var(--mint);
+        border-color: #397869;
+      }
+      #modes {
+        margin: 0 0 18px;
+        background: #081420;
+        padding: 4px;
+        border-radius: 10px;
+      }
+      #modes button {
+        margin: 0;
+        text-align: center;
+        background: transparent;
+        border: 0;
+      }
+      #modes button[aria-pressed="true"] {
+        background: #284251;
+      }
+      #chapters,
+      #answers {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+      }
+      #chapters button {
+        padding: 10px 7px;
+        font-size: 12px;
+        margin: 0;
+      }
+      #question {
+        margin: 19px 0 6px;
+        font-size: 22px;
+        line-height: 1.18;
+      }
+      #lesson p {
+        font-size: 14px;
+        color: #bccdd8;
+      }
+      #lesson #feedback {
+        padding: 11px 13px;
+        background: #193b38;
+        color: #beffe9;
+        border-radius: 8px;
+      }
+      #answers button,
+      #nextLesson {
+        background: #72efd0;
+        color: #092728;
+        text-align: center;
+        margin: 0;
+      }
+      #answers button + button {
+        background: #243948;
+        color: #fff;
+      }
+      #checks {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin: 12px 0;
+      }
+      #checks > div {
+        background: #091822;
+        padding: 12px;
+        border-radius: 8px;
+      }
+      #checks strong {
+        display: block;
+        font-size: 21px;
+        margin-top: 3px;
+      }
+      progress {
+        width: 100%;
+        accent-color: #72efd0;
+        height: 8px;
+        margin: 9px 0 14px;
+      }
+      #math {
+        accent-color: #ffbf6d;
+      }
+      #whybox {
+        background: #0c1822;
+        border: 1px solid #324857;
+        margin-top: 18px;
+        padding: 13px;
+        border-radius: 9px;
+      }
+      #whybox p {
+        margin: 6px 0;
+      }
+      #act {
+        color: #ffcf81;
+      }
+      #pathLabel {
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--mint);
+        margin-top: 6px;
+      }
+      #after .row {
+        margin-top: 7px;
+      }
+      #after .row button {
+        margin: 0;
+        text-align: center;
+      }
+      #compare {
+        color: #a4efdc;
+        text-align: center;
+      }
+      #ident,
+      #other {
+        position: absolute;
+        z-index: 1;
+        background: #8dfbe0;
+        color: #071b22;
+        pointer-events: none;
+        font-size: 11px;
+        font-weight: 700;
+        transform: translate(-50%, -100%);
+        padding: 4px 9px;
+        border-radius: 6px;
+      }
+      #other {
+        background: #b4d5ff;
+      }
+      dialog {
+        max-width: min(390px, 90vw);
+        border: 1px solid #405569;
+        border-radius: 16px;
+        padding: 22px;
+        color: #e9f2f6;
+        background: #101e2a;
+      }
+      dialog::backdrop {
+        background: #030a12bf;
+      }
+      #google {
+        width: 100%;
+        color: #0a2423;
+        background: var(--mint);
+        margin-top: 10px;
+      }
+      #member {
+        overflow-wrap: anywhere;
+      }
+      @media (max-width: 800px) {
+        header {
+          gap: 10px;
+        }
+        header a {
+          font-size: 11px;
+        }
+        header b svg {
+          width: 22px;
+        }
+        header b {
+          gap: 4px;
+        }
+        header #account {
+          font-size: 12px;
+          padding: 7px;
+        }
+        #stage {
+          height: 44dvh;
+          min-height: 275px;
+        }
+        aside {
+          padding: 14px;
+        }
+        #modes {
+          margin-bottom: 11px;
+        }
+        #lesson p {
+          font-size: 13px;
+        }
+        #question {
+          font-size: 19px;
+          margin-top: 13px;
+        }
+        #badge {
+          display: none;
+        }
+        #checks > div {
+          padding: 7px;
+        }
+        #checks strong {
+          font-size: 16px;
+        }
+        nav button {
+          font-size: 12px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -276,7 +479,7 @@
           /></svg
         >PathForge</b
       ><strong>Mobility</strong><a href="City.html">Living City</a
-      ><a href="PathForge.html">Alpine Valley</a>
+      ><a href="PathForge.html">Valley</a><button id="account">Sign in</button>
     </header>
     <main>
       <section>
@@ -287,6 +490,8 @@
             ><button id="circle">Circle</button
             ><button id="night" aria-pressed="true">Night</button>
           </nav>
+          <div id="ident" hidden></div>
+          <div id="other" hidden></div>
           <div id="readout">Preparing the district…</div>
           <div id="badge">12 vehicles</div>
         </div>
@@ -302,38 +507,111 @@
         </footer>
       </section>
       <aside>
-        <small>District 02 · v0.7</small>
-        <h1>Autonomous Mobility</h1>
-        <div id="route">
+        <div class="row" id="modes">
+          <button id="learn">Guided lessons</button
+          ><button id="explore">Sandbox</button>
+        </div>
+        <div id="lesson">
           <div class="between">
-            <label for="goal">Lead SUV</label><strong>A* GPS</strong>
+            <small>Driving decisions</small><strong id="progress"></strong>
           </div>
-          <select id="goal"></select>
-          <div id="gps"></div>
+          <progress id="progressBar" max="4" value="0"></progress>
+          <div id="chapters"></div>
+          <h1 id="question"></h1>
+          <p id="intro"></p>
+          <div id="checks">
+            <div><small>Needed</small><strong id="distance"></strong></div>
+            <div><small>Available</small><strong id="room"></strong></div>
+          </div>
+          <div id="speedLab" hidden>
+            <label for="testSpeed">Try a speed · metres per second</label
+            ><input
+              style="width: 100%; accent-color: #ffbf6d"
+              id="testSpeed"
+              type="range"
+              min="1"
+              max="20"
+              value="10"
+            /><strong id="formula"></strong
+            ><progress id="math" max="61"></progress>
+          </div>
+          <div id="answers"></div>
+          <p role="status" id="feedback" hidden></p>
+          <div id="after" hidden>
+            <button id="compare"></button>
+            <div class="row">
+              <button id="repeat">Retry</button
+              ><button id="nextLesson"></button>
+            </div>
+          </div>
         </div>
-        <p>
-          Follow the mint SUV. It picks a new destination after each arrival.
-        </p>
-        <hr />
-        <small>Street events</small>
-        <button id="incident">Close next road</button>
-        <button id="rescue">Dispatch to hospital</button>
-        <button id="cross">Request pedestrian crossing</button>
-        <p id="event" role="status">
-          Routes update at the next junction. Traffic already on a closed road
-          can exit.
-        </p>
-        <hr />
-        <div class="between">
-          <small>Fleet activity</small><strong id="signal">Live</strong>
+        <div id="whybox">
+          <div class="between">
+            <strong id="act"></strong><small id="accel"></small>
+          </div>
+          <p id="why"></p>
+          <div id="pathLabel"></div>
         </div>
-        <div id="stats"></div>
-        <p>
-          Drag to orbit. Scroll or pinch to zoom. Use Circle to watch drivers
-          merge at the roundabout.
-        </p>
+        <div id="free" hidden>
+          <small>District 02 · v0.7.1</small>
+          <h1>Autonomous Mobility</h1>
+          <div id="route">
+            <div class="between">
+              <label for="goal">Lead SUV</label><strong>A* GPS</strong>
+            </div>
+            <select id="goal"></select>
+            <div id="gps"></div>
+          </div>
+          <p>
+            Follow the mint SUV. It picks a new destination after each arrival.
+          </p>
+          <hr />
+          <small>Street events</small>
+          <button id="passing" aria-pressed="true">Allow overtaking</button>
+          <p>
+            <label for="space">Following time</label>
+            <output id="seconds">1.2 s</output>
+          </p>
+          <input
+            type="range"
+            id="space"
+            min="1"
+            max="2.5"
+            step=".1"
+            value="1.2"
+            style="width: 100%; accent-color: #72efd0"
+          /><button id="incident">Close next road</button>
+          <button id="rescue">Dispatch to hospital</button>
+          <button id="cross">Request pedestrian crossing</button>
+          <p id="event" role="status">
+            Routes update at the next junction. Traffic already on a closed road
+            can exit.
+          </p>
+          <hr />
+          <div class="between">
+            <small>Fleet activity</small><strong id="signal">Live</strong>
+          </div>
+          <div id="stats"></div>
+          <p>
+            Drag to orbit. Scroll or pinch to zoom. Use Circle to watch drivers
+            merge at the roundabout.
+          </p>
+        </div>
       </aside>
     </main>
+    <dialog id="profile">
+      <div class="between">
+        <strong id="member"></strong
+        ><button id="closeAccount" aria-label="Close">×</button>
+      </div>
+      <p>
+        Sign in with Google for a separate learner profile on this browser.
+        Guest answers stay on the guest profile. Progress is stored on this
+        device and does not sync across devices.
+      </p>
+      <button id="google">Continue with Google</button>
+      <p id="loginNote" role="status"></p>
+    </dialog>
     <!-- APP -->
   </body>
 </html>

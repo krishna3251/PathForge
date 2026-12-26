@@ -1,6 +1,6 @@
 {
   "name": "pathforge",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -22,6 +22,7 @@
     "typescript": "5.8.3"
   },
   "dependencies": {
+    "@neon/auth": "0.9.0",
     "three": "0.180.0"
   }
 }

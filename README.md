@@ -1,17 +1,38 @@
-# PathForge · v0.7 · Autonomous Mobility
+# PathForge · v0.7.1 · Interactive driving lessons
+
+[Open the lab](https://pathforge-one.vercel.app/) · [Traffic signals](https://pathforge-one.vercel.app/City.html) · [Pathfinding](https://pathforge-one.vercel.app/PathForge.html)
+
+The lab opens paused. Pick an answer, watch the experiment, then change one condition. **Sandbox** opens the full simulation with route selection, road closures, dispatch, overtaking controls and a following-time slider.
+
+### Four experiments
+
+1. **Overtaking.** The SUV starts at 9.1 m/s and the truck at 2 m/s. Their centres are 15 metres apart. The driver estimates how long it will take to gain 15 metres plus clearance for both vehicles, then adds time to return. The first lane change happens while gaining ground. The projected distance is about 46 m with 48 m available. Try the faster truck and compare.
+2. **Braking.** Change speed with the slider after answering. The bar illustrates ideal braking distance at constant deceleration, excluding reaction time. The road animation separately illustrates following a slower vehicle.
+3. **Routing.** Close Circle–Market. A* adds travelled cost and estimated remaining distance. Its cost includes congestion and a penalty for entering the roundabout. Reopen the link and compare the mint paths.
+4. **Priority.** Follow the walk phase at Market. Drivers wait for pedestrians and any committed vehicle to clear. An emergency vehicle can request a signal change during its approach.
+
+### Profiles
+
+Use the lab as a guest or sign in with Google on the production site. Neon Auth manages login. This app saves the IDs of completed lessons in browser storage separately for each profile. Guest answers do not transfer on login. Use the same browser and device to resume. Clearing site data removes the saved progress.
+
+### Mechanics
+
+[Driving rules](lab/driving.mjs) estimate speed advantage, rear traffic, return clearance and available road. A smooth fifth-degree curve moves a passing vehicle between lanes. The simulation limits normal acceleration changes, uses a separate stopping constraint, and adjusts speed with curve tightness. [Junction scheduling](lab/navigation.mjs) uses arrival order and emergency priority with amber transitions. This simplified model is for learning only. [Regression tests](tests/driving.test.mjs) cover the pass, speed comparison, following distance and signals.
+
+### Autonomous Mobility
 
 Drive a 12-vehicle simulation through nine junctions with a central roundabout. Follow the mint response SUV, switch between day and night, request a pedestrian crossing or dispatch the SUV to the hospital. Open **Living City** and **Alpine Valley** for the earlier experiments.
 
 ### First experiment
 
-1. Click **Reset**, then **Pause**. The lead SUV is driving from University toward Circle. Its destination is Market.
+1. Click **Sandbox**, then **Reset**, then **Pause**. The lead SUV is driving from University toward Circle. Its destination is Market.
 2. Click **Close next road**. The route from Circle to Market now goes through Gardens and Stadium. A* uses the existing minimum heap to explore the road graph, excluding the closed link in both directions.
 3. Press **Run** and **Follow** to watch a pass and a merge. Cars already on a closed link finish that segment. When it empties a barrier marks it.
 4. Request a pedestrian crossing. Once the junction clears, vehicles yield for five simulation seconds. Hospital dispatch can change a signal after the crossing and any vehicle already inside have cleared.
 
 Each driver selects another destination after arrival. The simulation uses a dedicated passing lane under limited conditions, exclusive intersection reservations and a single vehicle at a time in the roundabout. A footprint overlap pauses the experiment. This is an educational model with scripted road events and simplified vehicle motion.
 
-### Build V0.7
+### Build V0.7.1
 
 Run `npm ci`, `npm test` and `npm run lab` with Node.js 22 or 24. Open `web/index.html` or serve the three files under `web/` together. Vercel builds the same directory with [vercel.json](vercel.json). To rebuild the SUV mesh, run `blender -b --factory-startup --python-exit-code 1 -P blender/response.py` before building the lab.
 
