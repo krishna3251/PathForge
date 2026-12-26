@@ -1,3 +1,4 @@
+import { graphLessons, graphDemo } from "./search.mjs";
 import { learner } from "./learner.js";
 import { names, incident, dispatch } from "./navigation.mjs";
 import { assessPass, stoppingDistance } from "./driving.mjs";
@@ -64,18 +65,20 @@ const lessons = [
     other:
       "The walk phase has ended. Vehicles can enter when the signal and exit lane allow it.",
   },
+  ...graphLessons,
 ];
 export function classroom({ reset, play, view, scene, walk }) {
   let index = 0,
     stop = 0,
     guided = true;
+  const demo = graphDemo(scene);
   lessons.forEach((l, i) => {
     const b = document.createElement("button");
     b.onclick = () => prepare(i);
     $("chapters").append(b);
   });
   const marks = learner((set) => {
-    $("progress").textContent = set.size + " / 4";
+    $("progress").textContent = set.size + " / " + lessons.length;
     $("progressBar").value = set.size;
     Array.from($("chapters").children).forEach(
       (b, i) =>
@@ -87,6 +90,7 @@ export function classroom({ reset, play, view, scene, walk }) {
     guided = on;
     $("lesson").hidden = !on;
     $("free").hidden = on;
+    $("whybox").hidden = false;
     $("learn").setAttribute("aria-pressed", on);
     $("explore").setAttribute("aria-pressed", !on);
     stop = 0;
@@ -98,6 +102,14 @@ export function classroom({ reset, play, view, scene, walk }) {
     view(i >= 2 ? "orbit" : "study");
     $("rate").value = "1";
     const l = lessons[i];
+    $("board").hidden = i < 4;
+    $("whybox").hidden = i >= 4;
+    if (i >= 4) {
+      demo(l);
+      view("map");
+    }
+    document.querySelector("aside").scrollTop = 0;
+    $("map").hidden = i < 4;
     $("question").textContent = l.question;
     $("intro").textContent = l.intro;
     $("answers").replaceChildren();
@@ -125,7 +137,12 @@ export function classroom({ reset, play, view, scene, walk }) {
         $("after").hidden = false;
         $("speedLab").hidden = i !== 1;
         marks(i);
-        run(false);
+        if (index < 4) run(false);
+        else {
+          demo(l);
+          view("map");
+          $("board").scrollIntoView({ block: "nearest" });
+        }
       };
       $("answers").append(b);
     }
@@ -160,7 +177,10 @@ export function classroom({ reset, play, view, scene, walk }) {
   };
   $("compare").onclick = () => {
     $("feedback").textContent = lessons[index].other;
-    if (index === 1) {
+    if (index >= 4) {
+      demo(lessons[index], true);
+      view("map");
+    } else if (index === 1) {
       $("testSpeed").value = 20;
       $("testSpeed").oninput();
     } else run(true);
@@ -168,10 +188,11 @@ export function classroom({ reset, play, view, scene, walk }) {
   };
   $("repeat").onclick = () => prepare(index);
   $("nextLesson").onclick = () =>
-    index === 3 ? $("explore").click() : prepare(index + 1);
+    index === lessons.length - 1 ? $("explore").click() : prepare(index + 1);
   $("learn").onclick = () => prepare(index);
   $("explore").onclick = () => {
     mode(false);
+    $("map").hidden = true;
     reset(true);
   };
   $("reset").onclick = () => (guided ? prepare(index) : reset(true));
@@ -218,6 +239,10 @@ function explain(s, c) {
         : "The SUV is gaining distance before merging back.";
   if (c.curve)
     return "Only one vehicle enters at a time. Tighter curves reduce the target speed.";
+  if (c.action === "Preparing to move")
+    return "The driver takes a moment to react before moving out of a queue.";
+  if (s.rain && c.action === "Following")
+    return "Wet roads mean a longer following gap. The SUV waits behind traffic.";
   if (c.action === "Following")
     return (
       (c.check?.reason || "Traffic ahead") +

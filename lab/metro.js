@@ -1,8 +1,13 @@
+import { waterfront } from "./river.js";
 import * as T from "three";
 import { nodes, links, edge } from "./navigation.mjs";
 const asphalt = 0x354155;
 export function metro(scene) {
   const solid = [],
+    roads = [],
+    awnings = [],
+    warm = [],
+    pools = [],
     lit = [],
     glass = [],
     leaves = [],
@@ -35,6 +40,7 @@ export function metro(scene) {
   let seed = 73;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   box(0, -2, 0, 234, 4, 234, 0x416453);
+  const river = waterfront(scene, box, lit, part, rand);
   box(0, -5, 0, 232, 2, 232, 0x233249);
   const white = 0xe9dcc7;
   for (const a of [-84, 0, 84])
@@ -52,7 +58,7 @@ export function metro(scene) {
             axis ? Math.PI / 2 : 0,
           ),
         );
-      strip(0, 0.031, 0, 190, 0.048, 15.6, asphalt);
+      strip(0, 0.031, 0, 190, 0.048, 15.6, asphalt, roads);
       for (const side of [-1, 1]) {
         for (let s = -94; s <= 94; s += 2) {
           if (
@@ -67,7 +73,42 @@ export function metro(scene) {
           strip(s, 0.07, side * 7.39, 2.02, 0.02, 0.14, white);
           strip(s, 0.15, side * 9, 2.01, 0.27, 2.5, 0xabb4bb);
           if (s % 6 === 0) strip(s, 0.077, side * 3.6, 2.7, 0.02, 0.13, white);
+          if (
+            Math.abs(s) % 20 === 10 &&
+            !(a === 0 && !axis && side === 1 && s < 0)
+          ) {
+            // Leafy street verges and slatted benches.
+            strip(s, 1.55, side * 10.9, 0.32, 3.1, 0.32, 0x634530);
+            for (let n = -1; n < 2; n++)
+              strip(
+                s + n * 1.15,
+                4.15 + rand() * 1.15,
+                side * (10.9 + rand() * 0.8),
+                1.45,
+                1.45 + rand() * 0.7,
+                1.5,
+                [0x416c42, 0x608b4c, 0x507946][n + 1],
+                leaves,
+              );
+            strip(s + 3, 0.46, side * 9.75, 1.95, 0.14, 0.54, 0xba764d);
+            strip(s + 3, 0.8, side * 10, 1.95, 0.55, 0.13, 0x9a6548);
+            for (const k of [-0.65, 0.65])
+              strip(s + 3 + k, 0.22, side * 9.75, 0.13, 0.44, 0.48, 0x263442);
+          }
+          if (s % 4 === 0) {
+            strip(s, 0.24, side * 10.8, 3.92, 0.44, 0.75, 0x345c43);
+            strip(
+              s,
+              0.315,
+              side * 8,
+              1.94,
+              0.09,
+              0.36,
+              s % 8 === 0 ? 0xe2d2b5 : 0x475564,
+            );
+          }
           if (s % 20 === 0) {
+            strip(s, 0.112, side * 5.6, 5.8, 1, 4.45, 0xffcc82, pools);
             strip(s, 3.2, side * 8.5, 0.17, 6.4, 0.17, 0x242c38);
             strip(s, 6.4, side * 7.6, 0.16, 0.16, 2, 0x344455);
             strip(s, 6.28, side * 6.8, 0.55, 0.12, 1.3, 0xffde9b, lit);
@@ -149,6 +190,26 @@ export function metro(scene) {
         part(2 * Math.sin(t), 1.6, 2 * Math.cos(t), 0.22, 2.7, 0.22, 0x61ffe5),
       );
   }
+  // One small texture per sign type, shared by the shop fronts.
+  const signs = ["CAFE", "BOOKS", "MARKET", "BAKERY"].map((text, i) => {
+    const surface = document.createElement("canvas");
+    surface.width = 256;
+    surface.height = 64;
+    const ctx = surface.getContext("2d");
+    ctx.fillStyle = ["#803c29", "#075b5c", "#8d3935", "#885923"][i];
+    ctx.fillRect(0, 0, 256, 64);
+    ctx.strokeStyle = "#f4d8ad";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(5, 5, 246, 54);
+    ctx.fillStyle = "#fff3d9";
+    ctx.font = "bold 39px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(text, 128, 46);
+    const map = new T.CanvasTexture(surface);
+    map.colorSpace = T.SRGBColorSpace;
+    map.anisotropy = 4;
+    return { map, parts: [] };
+  });
   for (const x of [-108, -62, -42, -22, 22, 42, 62, 108])
     for (const z of [-108, -62, -42, -22, 22, 42, 62, 108]) {
       const high = Math.abs(x) > 90 || Math.abs(z) > 90;
@@ -176,13 +237,81 @@ export function metro(scene) {
         [0x667c90, 0xaa6a51, 0x416475, 0xc0ac91][Math.floor(rand() * 4)],
       );
       box(x, h + 0.16, z, w + 0.56, 0.32, w + 0.56, 0xb6c8c8);
+      const trim = [0xc0764e, 0x137d85, 0xc64532, 0xd3a043][
+        Math.floor(rand() * 4)
+      ];
+      for (let floor = 3; floor < h; floor += 3)
+        box(x, floor, z, w + 0.25, 0.15, w + 0.25, 0xc6c2b9);
+      for (const a of [-1, 1])
+        for (const b of [-1, 1]) {
+          box(
+            x + a * w * 0.495,
+            h * 0.5,
+            z + b * w * 0.495,
+            0.38,
+            h,
+            0.38,
+            0xe0d6bb,
+          );
+          box(x + a * w * 0.48, h + 0.55, z, 0.17, 0.7, w, 0x878f98);
+          box(x, h + 0.55, z + b * w * 0.48, w, 0.7, 0.17, 0x878f98);
+        }
+      const shop =
+        signs[[0xc0764e, 0x137d85, 0xc64532, 0xd3a043].indexOf(trim)];
+      for (const k of [-1, 1])
+        for (const axis of [0, 1]) {
+          const signOffset = k * (w / 2 + 1.43);
+          shop.parts.push(
+            part(
+              x + (axis ? signOffset : 0),
+              2.95,
+              z + (axis ? 0 : signOffset),
+              3.9,
+              0.93,
+              1,
+              0xffffff,
+              axis ? (k * Math.PI) / 2 : k > 0 ? 0 : Math.PI,
+            ),
+          );
+          function front(r, y, off, b, t, d, c, list = solid) {
+            const o = k * (w / 2 + off);
+            list.push(
+              part(
+                x + (axis ? o : r),
+                y,
+                z + (axis ? r : o),
+                b,
+                t,
+                d,
+                c,
+                axis ? Math.PI / 2 : 0,
+              ),
+            );
+          }
+          front(0, 1.38, 0.055, w - 0.8, 2.12, 0.17, 0x173b4c);
+          for (let j = -3; j <= 3; j++)
+            front(j * w * 0.14, 1.4, 0.16, 0.12, 2.1, 0.12, 0x947b61);
+          front(0, 2.67, 0.68, w - 0.65, 0.2, 1.4, trim, awnings);
+          for (let j = -5; j <= 5; j++)
+            front(
+              j * w * 0.081,
+              2.57,
+              1.35,
+              w * 0.081,
+              0.34,
+              0.11,
+              j % 2 ? trim : 0xffe8c2,
+              awnings,
+            );
+          front(0, 2.34, 0.24, w - 0.94, 0.08, 0.11, 0xffc586, lit);
+        }
       box(x + 2, h + 0.98, z, 5, 1.8, 4, 0x44566b);
       for (const k of [-1, 1])
-        for (let y = 1.75; y < h; y += 3)
+        for (let y = 4.75; y < h; y += 3)
           for (let j = -2; j <= 2; j++) {
             const c =
               rand() < 0.29 ? 0xffcf8d : rand() < 0.16 ? 0x7ab8dd : 0x223449;
-            glass.push(
+            (c === 0xffcf8d ? warm : glass).push(
               part(
                 x + j * w * 0.186,
                 y,
@@ -201,15 +330,61 @@ export function metro(scene) {
                 1.53,
                 1,
                 c,
-                (-k * Math.PI) / 2,
+                (k * Math.PI) / 2,
               ),
             );
           }
     }
+  for (const { map, parts } of signs)
+    if (parts.length)
+      draw(parts, new T.PlaneGeometry(), true).material.map = map;
   draw(solid);
+  draw(awnings);
+  const pavement = draw(roads);
+  pavement.castShadow = false;
+  // Tiled microtexture provides fine grain without downloading assets.
+  const pixels = new Uint8Array(256 * 256 * 4);
+  for (let i = 0; i < pixels.length; i += 4) {
+    const v = 165 + 90 * rand();
+    pixels.set([v, v, v, 255], i);
+  }
+  const texture = new T.DataTexture(pixels, 256, 256);
+  texture.wrapS = texture.wrapT = T.RepeatWrapping;
+  texture.repeat.set(11, 1);
+  texture.generateMipmaps = true;
+  texture.minFilter = T.LinearMipmapLinearFilter;
+  texture.magFilter = T.LinearFilter;
+  texture.needsUpdate = true;
+  pavement.material.map = texture;
+  pavement.material.bumpMap = texture;
+  pavement.material.bumpScale = 0.024;
+  const glow = draw(
+    pools,
+    new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
+    true,
+  );
+  const spot = document.createElement("canvas");
+  spot.width = spot.height = 64;
+  const ctx = spot.getContext("2d"),
+    g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, "#fff");
+  g.addColorStop(1, "#fff0");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  Object.assign(glow.material, {
+    map: new T.CanvasTexture(spot),
+    depthWrite: false,
+    transparent: true,
+    opacity: 0.26,
+    blending: T.AdditiveBlending,
+  });
+
   draw(leaves, new T.IcosahedronGeometry(1, 1));
   const windows = draw(glass, new T.PlaneGeometry(), true);
-  draw(lit, cube, true);
+  const interior = draw(warm, new T.PlaneGeometry());
+  interior.material.emissive.set(0xffac52);
+  interior.castShadow = false;
+  const lamps = draw(lit, cube, true);
   const lights = draw(
     signals.map((s) => s.part),
     new T.SphereGeometry(1, 10, 8),
@@ -244,7 +419,15 @@ export function metro(scene) {
     walkers.push(g);
   }
   return (sim, night) => {
-    windows.material.color.setScalar(night ? 0.84 : 0.51);
+    river(sim, night);
+    glow.visible = night;
+    windows.material.color.setScalar(night ? 0.37 : 0.74);
+    interior.material.emissiveIntensity = night ? 1.8 : 0.05;
+    interior.material.color.setScalar(night ? 0.06 : 0.35);
+    lamps.material.color.setScalar(night ? 3.4 : 1);
+    pavement.material.roughness = sim.rain ? 0.24 : 0.84;
+    pavement.material.color.setScalar(sim.rain ? 0.68 : 1);
+    lights.material.color.setScalar(2.3);
     signals.forEach(({ i, axis, r }, k) => {
       const l = sim.lights[i],
         go = !l.walk && l.axis === axis;

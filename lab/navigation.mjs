@@ -91,6 +91,9 @@ export function create() {
     cars: [],
     allowPass: true,
     headway: 1.2,
+    adaptive: false,
+    rain: false,
+    extensions: 0,
     truckSpeed: 2,
     time: 0,
     delivered: 0,
@@ -145,6 +148,10 @@ export function create() {
       pitch: 0,
       heave: 0,
       journeys: 0,
+      // Repeatable driver preferences keep comparisons reproducible.
+      pace: id < 2 ? 1 : 0.89 + ((id * 7) % 12) / 100,
+      reaction: 0.34 + ((id * 5) % 9) * 0.04,
+      startDelay: 0,
       plan: [],
       emergency: false,
     };
@@ -205,6 +212,19 @@ export function pose(c, s = c.s) {
     yaw: Math.atan2(q.z, q.x) - Math.atan2(c.lateral || 0, Math.max(1, c.v)),
   };
 }
+// Positive is the vehicle's right in road coordinates.
+export function turnSignal(c) {
+  if (c.pass) return c.stage === "out" ? -1 : c.stage === "return" ? 1 : 0;
+  if (!c.curve && c.s < 45) return 0;
+  const next = c.curve ? c.next : c.plan[1];
+  if (next === undefined) return 0;
+  if (c.b === 4) return c.curve && c.len - c.s < 13 ? 1 : 0;
+  if (next === c.a) return -1;
+  const a = nodes[c.a],
+    b = nodes[c.b],
+    d = nodes[next];
+  return Math.sign((b.x - a.x) * (d.z - b.z) - (b.z - a.z) * (d.x - b.x));
+}
 export function advance(sim, dt = 1 / 60) {
   sim.time += dt;
   const { lights, cars } = sim;
@@ -239,6 +259,22 @@ export function advance(sim, dt = 1 / 60) {
         sim.priority++;
       }
       l.age = 0;
+    } else if (i !== 4 && sim.adaptive && l.age > 3) {
+      // Shorten an empty phase or extend a busy green, with a hard time cap.
+      const demand = [0, 0];
+      for (const c of cars)
+        if (!c.curve && c.b === i && c.s > 38)
+          demand[Number(nodes[c.a].x === nodes[i].x)]++;
+      const go = demand[l.axis],
+        wait = demand[1 - l.axis];
+      if (wait && (!go || l.age >= 9 || (l.age >= 6 && wait >= go))) {
+        l.amber = 1.4;
+        l.age = 0;
+        l.extended = false;
+      } else if (go && l.age >= 6 && !l.extended) {
+        sim.extensions++;
+        l.extended = true;
+      }
     } else if (l.age > 6 && i !== 4) {
       l.amber = 1.4;
       l.age = 0;
@@ -254,7 +290,8 @@ export function advance(sim, dt = 1 / 60) {
   for (const c of ordered) {
     const l = lights[c.b];
     let limit = Infinity,
-      want = c.emergency ? 16 : c.speed;
+      want = (c.emergency ? 16 : c.speed * c.pace) * (sim.rain ? 0.76 : 1);
+    const braking = c.brake * (sim.rain ? 0.73 : 1);
     c.bend = 0;
     c.action = "Cruising";
     if (!c.curve) {
@@ -265,7 +302,7 @@ export function advance(sim, dt = 1 / 60) {
       if (c.id === 1 && c.a === 3 && c.b === 4 && !c.journeys)
         want = sim.truckSpeed;
       if (front && !c.pass) {
-        c.check = assessPass(c, front, lane, sim.allowPass);
+        c.check = assessPass(c, front, lane, sim.allowPass && !sim.rain);
         if (c.check.ok) {
           c.pass = front;
           c.phase = 0;
@@ -280,7 +317,12 @@ export function advance(sim, dt = 1 / 60) {
       if (front && !c.pass && Math.abs(front.shift - c.shift) < 2.6) {
         const space = gap(c, front);
         limit = Math.min(limit, space - 1.5);
-        const follow = followSpeed(c, front, space, sim.headway);
+        const follow = followSpeed(
+          c,
+          front,
+          space,
+          sim.headway + (sim.rain ? 0.85 : 0),
+        );
         if (follow < want) {
           want = follow;
           c.action = "Following";
@@ -332,7 +374,7 @@ export function advance(sim, dt = 1 / 60) {
         const remaining = 66 - c.s;
         if (!rolling) limit = Math.min(limit, remaining);
         const cap = Math.sqrt(
-          Math.max(0, (rolling ? 4.5 ** 2 : 0) + 2 * c.brake * remaining),
+          Math.max(0, (rolling ? 4.5 ** 2 : 0) + 2 * braking * remaining),
         );
         if (cap < want && !c.pass)
           c.action =
@@ -350,11 +392,20 @@ export function advance(sim, dt = 1 / 60) {
       const a = c.curve.getTangentAt(Math.max(0, (c.s - 0.75) / c.len)),
         b = c.curve.getTangentAt(Math.min(1, (c.s + 0.75) / c.len));
       c.bend = (a.x * b.z - a.z * b.x) / 1.5;
-      want = Math.min(6.5, Math.sqrt(2.5 / Math.max(0.01, Math.abs(c.bend))));
+      want = Math.min(
+        sim.rain ? 5 : 6.5,
+        Math.sqrt((sim.rain ? 1.7 : 2.5) / Math.max(0.01, Math.abs(c.bend))),
+      );
       c.action = c.b === 4 ? "In the roundabout" : "Crossing junction";
     }
     if (Number.isFinite(limit))
-      want = Math.min(want, Math.sqrt(2 * c.brake * Math.max(0, limit)));
+      want = Math.min(want, Math.sqrt(2 * braking * Math.max(0, limit)));
+    if (c.v < 0.05 && want < 0.08) c.startDelay = c.reaction;
+    else if (c.startDelay > 0 && c.v < 0.05) {
+      c.startDelay = Math.max(0, c.startDelay - dt);
+      c.action = "Preparing to move";
+      want = 0;
+    }
     integrate(c, want, limit, dt);
     if (c.curve && c.s >= c.len) {
       l.owner = null;

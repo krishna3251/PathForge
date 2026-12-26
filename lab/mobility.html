@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>PathForge · Autonomous Mobility</title>
+    <title>PathForge · Riverfront Mobility</title>
     <style>
       * {
         box-sizing: border-box;
@@ -460,6 +460,103 @@
           font-size: 12px;
         }
       }
+      #board {
+        margin: 12px 0;
+        padding: 12px;
+        background: #091723;
+        border: 1px solid #344956;
+        border-radius: 12px;
+        color: #b6c9da;
+        font-size: 13px;
+      }
+      #graph {
+        display: block;
+        width: 100%;
+        margin: 10px 0;
+      }
+      #trace {
+        min-height: 37px;
+        line-height: 1.45;
+        color: #ffcf81;
+      }
+      #weight {
+        margin-top: 12px;
+      }
+      #cost {
+        width: 100%;
+        accent-color: var(--mint);
+      }
+      #board button {
+        text-align: center;
+      }
+      #syncState {
+        width: auto;
+        font-size: 11px;
+        color: var(--mint);
+        margin: 0;
+        padding: 4px;
+        background: transparent;
+      }
+      #chapters button {
+        padding: 7px;
+      }
+      nav {
+        max-width: calc(100% - 22px);
+        gap: 2px;
+      }
+      nav button {
+        padding: 9px;
+      }
+      @media (max-width: 480px) {
+        nav button {
+          padding: 7px 5px;
+        }
+        #chapters button {
+          padding: 6px;
+        }
+      }
+      .pin {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        border-radius: 7px;
+        font-weight: 700;
+        font-size: 12px;
+        pointer-events: none;
+        padding: 6px 9px;
+        background: #081723ef;
+        box-shadow: 0 3px 8px #0004;
+        white-space: nowrap;
+      }
+      .pin[data-state="visited"] {
+        color: #092729;
+        background: #78ffda;
+      }
+      .pin[data-state="current"] {
+        color: #251414;
+        background: #ffc371;
+      }
+      .pin[data-state="waiting"] {
+        color: #112d40;
+        background: #94caff;
+      }
+      @media (max-width: 500px) {
+        .pin {
+          font-size: 10px;
+          padding: 4px 5px;
+        }
+        nav button {
+          padding: 7px 4px;
+        }
+      }
+      @media (max-width: 370px) {
+        nav {
+          overflow: auto;
+        }
+        nav button {
+          padding: 6px 3px;
+          font-size: 11px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -485,10 +582,18 @@
       <section>
         <div id="stage">
           <nav>
-            <button id="orbit" aria-pressed="true">Orbit</button
+            <button id="map" hidden>Map</button
+            ><button id="orbit" aria-pressed="true">Orbit</button
             ><button id="follow">Follow</button
-            ><button id="circle">Circle</button
-            ><button id="night" aria-pressed="true">Night</button>
+            ><button id="circle">Circle</button><button id="river">River</button
+            ><button id="night" aria-pressed="false">Night</button
+            ><button
+              id="effects"
+              aria-pressed="true"
+              title="Bloom and colour grading"
+            >
+              FX
+            </button>
           </nav>
           <div id="ident" hidden></div>
           <div id="other" hidden></div>
@@ -513,9 +618,11 @@
         </div>
         <div id="lesson">
           <div class="between">
-            <small>Driving decisions</small><strong id="progress"></strong>
+            <small>Driving &amp; algorithms</small
+            ><button id="syncState" hidden></button
+            ><strong id="progress"></strong>
           </div>
-          <progress id="progressBar" max="4" value="0"></progress>
+          <progress id="progressBar" max="8" value="0"></progress>
           <div id="chapters"></div>
           <h1 id="question"></h1>
           <p id="intro"></p>
@@ -537,6 +644,29 @@
           </div>
           <div id="answers"></div>
           <p role="status" id="feedback" hidden></p>
+          <div id="board" hidden>
+            <div class="between">
+              <strong id="which"></strong><span>Visit order</span>
+            </div>
+            <svg
+              id="graph"
+              viewBox="0 0 320 190"
+              text-anchor="middle"
+              font-size="12"
+              role="img"
+              aria-label="City search. Gold is current, mint is visited, blue is waiting."
+            ></svg>
+            <div id="trace" role="status"></div>
+            <div class="row">
+              <button id="back">Back</button><button id="forward">Step</button
+              ><button id="end">Finish</button>
+            </div>
+            <div id="weight">
+              <label for="cost">Circle → Market delay</label>
+              <output id="penalty"></output
+              ><input id="cost" type="range" min="0" max="280" step="14" />
+            </div>
+          </div>
           <div id="after" hidden>
             <button id="compare"></button>
             <div class="row">
@@ -553,8 +683,8 @@
           <div id="pathLabel"></div>
         </div>
         <div id="free" hidden>
-          <small>District 02 · v0.7.1</small>
-          <h1>Autonomous Mobility</h1>
+          <small>District 02 · v0.8</small>
+          <h1>Riverfront Mobility</h1>
           <div id="route">
             <div class="between">
               <label for="goal">Lead SUV</label><strong>A* GPS</strong>
@@ -567,6 +697,9 @@
           </p>
           <hr />
           <small>Street events</small>
+          <button id="adaptive" aria-pressed="true">Adaptive lights</button>
+          <button id="rain" aria-pressed="false">Rain</button>
+          <p id="weather">Dry road · Normal following distance</p>
           <button id="passing" aria-pressed="true">Allow overtaking</button>
           <p>
             <label for="space">Following time</label>
@@ -605,9 +738,9 @@
         ><button id="closeAccount" aria-label="Close">×</button>
       </div>
       <p>
-        Sign in with Google for a separate learner profile on this browser.
-        Guest answers stay on the guest profile. Progress is stored on this
-        device and does not sync across devices.
+        Sign in with Google to merge completed lessons across your devices.
+        Guest progress stays in this browser. Tap the sync status to refresh
+        your progress.
       </p>
       <button id="google">Continue with Google</button>
       <p id="loginNote" role="status"></p>

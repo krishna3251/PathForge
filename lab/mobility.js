@@ -1,3 +1,4 @@
+import { finish } from "./river.js";
 import { classroom } from "./lessons.js";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -15,6 +16,7 @@ import {
   nodes,
   names,
   pose,
+  turnSignal,
 } from "./navigation.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -29,11 +31,13 @@ async function start() {
   controls.maxPolarAngle = 1.4;
   controls.minDistance = 28;
   controls.maxDistance = 345;
+  const fx = finish(renderer, scene, camera, $("effects"));
   const resize = () => {
     const w = $("stage").clientWidth,
       h = $("stage").clientHeight;
     renderer.setPixelRatio(Math.min(1.5, devicePixelRatio));
     renderer.setSize(w, h, false);
+    fx.resize();
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   };
@@ -54,6 +58,9 @@ async function start() {
   });
   sun.shadow.normalBias = 0.12;
   renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.04;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   scene.add(sky, sun);
@@ -111,7 +118,14 @@ async function start() {
     sky.intensity = night ? 0.93 : 1.64;
     sun.intensity = night ? 1.18 : 2.2;
     sun.color.set(night ? 0x8dbaff : 0xffe1b4);
-    beam.visible = pool.visible = headlights.visible = night;
+    if (sim.rain) {
+      scene.background.set(night ? 0x192438 : 0x91adbd);
+      scene.fog.color.copy(scene.background);
+      scene.fog.near = 70;
+      scene.fog.far = 240;
+      sun.intensity *= 0.46;
+    }
+    beam.visible = pool.visible = headlights.visible = night || sim.rain;
   }
   light();
   const focus = new T.Vector3(),
@@ -119,7 +133,8 @@ async function start() {
   function view(key) {
     mode = key;
     controls.enabled = mode === "orbit";
-    for (const k of ["orbit", "follow", "circle"]) press(k, k === key);
+    for (const k of ["orbit", "follow", "circle", "river", "map"])
+      press(k, k === key);
     if (controls.enabled) {
       camera.position.set(65, 141, 145);
       controls.target.set(0, 0, 0);
@@ -134,12 +149,36 @@ async function start() {
   function say(t) {
     $("event").textContent = t;
   }
-  for (const k of ["orbit", "follow", "circle"]) $(k).onclick = () => view(k);
+  for (const k of ["orbit", "follow", "circle", "river", "map"])
+    $(k).onclick = () => view(k);
   $("night").onclick = () => {
     night = !night;
     light();
   };
   $("run").onclick = () => play(!running);
+  $("adaptive").onclick = () => {
+    sim.adaptive = !sim.adaptive;
+    press("adaptive", sim.adaptive);
+    say(
+      sim.adaptive
+        ? "Empty greens can end early. A busy approach gets up to nine seconds when others are waiting."
+        : "Fixed cycle · Six seconds of green before amber when clear.",
+    );
+  };
+  $("rain").onclick = () => {
+    sim.rain = !sim.rain;
+    press("rain", sim.rain);
+    $("passing").disabled = sim.rain;
+    $("weather").textContent = sim.rain
+      ? "Wet road · Following time +0.85 s · No new passes"
+      : "Dry road · Normal following distance";
+    say(
+      sim.rain
+        ? "Drivers ease off the accelerator and brake earlier on wet roads."
+        : "Dry grip restored.",
+    );
+    light();
+  };
   $("passing").onclick = () => {
     sim.allowPass = !sim.allowPass;
     press("passing", sim.allowPass);
@@ -155,6 +194,12 @@ async function start() {
   };
   function reset(run) {
     sim = create();
+    sim.adaptive = run;
+    press("adaptive", run);
+    press("rain", false);
+    $("weather").textContent = "Dry road · Normal following distance";
+    $("passing").disabled = false;
+    light();
     time = 0;
     crash = null;
     play(run);
@@ -221,7 +266,8 @@ async function start() {
     mode = "walk";
     controls.enabled = false;
     walkNode = i;
-    for (const id of ["orbit", "follow", "circle"]) press(id, false);
+    for (const id of ["orbit", "follow", "circle", "river", "map"])
+      press(id, false);
   }
   let walkNode = 0;
   const coach = classroom({ scene: () => sim, reset, play, view, walk });
@@ -253,22 +299,24 @@ async function start() {
       ["Overtakes", sim.passes],
       ["Signal overrides", sim.priority],
       ["Walk phases", sim.walks],
+      ["Green extensions", sim.extensions],
     ]
       .map(
         ([k, v]) =>
           '<div class="between">' + k + "<strong>" + v + "</strong></div>",
       )
       .join("");
-    const key = c.plan.join(",");
+    const path = mode === "map" && sim.search ? sim.search.path : c.plan;
+    const key = path.join(",");
     if (oldRoute !== key) {
       oldRoute = key;
       $("gps").textContent = c.plan.map((n) => names[n]).join(" → ");
       route.geometry.dispose();
-      route.visible = c.plan.length > 1;
+      route.visible = path.length > 1;
       if (route.visible)
         route.geometry = new T.TubeGeometry(
           new T.CatmullRomCurve3(
-            c.plan.map((i) => nodes[i].clone().setY(0.5)),
+            path.map((i) => nodes[i].clone().setY(0.5)),
             false,
             "catmullrom",
             0,
@@ -279,12 +327,13 @@ async function start() {
           false,
         );
     }
+    route.visible = path.length > 1 && mode !== "river" && mode !== "study";
     gold.opacity = mode === "follow" ? 0.15 : 0.85;
   }
   const indicators = new T.InstancedMesh(
     new T.SphereGeometry(0.14, 8, 6),
     new T.MeshBasicMaterial({ color: 0xffae12 }),
-    2,
+    sim.cars.length * 2,
   );
   indicators.frustumCulled = false;
   scene.add(indicators);
@@ -292,15 +341,36 @@ async function start() {
     l: { point: (s) => pose(sim.cars[i], s) },
     custom: i === 0,
   }));
+  const pins = names.map((name, i) => {
+    const tag = document.createElement("span");
+    tag.className = "pin";
+    tag.hidden = true;
+    $("stage").append(tag);
+    return tag;
+  });
+  // Stop spending GPU time while the learner reads a paused experiment.
+  let dirty = true,
+    settle = 0;
+  function invalidate() {
+    dirty = true;
+    settle = performance.now() + 850;
+  }
+  for (const event of ["click", "input", "resize", "visibilitychange"])
+    window.addEventListener(event, invalidate);
+  controls.addEventListener("change", () => {
+    dirty = true;
+  });
+  new ResizeObserver(invalidate).observe($("stage"));
   let prev = performance.now(),
     last = -1e3;
   function frame(now) {
     let delta = Math.min(0.25, (now - prev) / 1000);
     prev = now;
-    if (document.hidden) {
+    if (document.hidden || (!running && !dirty && now > settle)) {
       requestAnimationFrame(frame);
       return;
     }
+    dirty = false;
     if (running) time += delta * Number($("rate").value);
     while (time >= 1 / 60) {
       if (tick()) {
@@ -316,33 +386,19 @@ async function start() {
     suv.rotation.set(c.roll, -p.yaw, c.pitch, "YZX");
     beacon.visible = c.emergency;
     beacon.material.color.set((sim.time * 6) % 2 < 1 ? 0x258cff : 0xff3131);
-    indicators.visible =
-      !!c.pass && c.stage !== "alongside" && sim.time % 0.7 < 0.38;
-    if (indicators.visible) {
-      const side = c.stage === "return" ? 0.87 : -0.87;
-      for (let j = 0; j < 2; j++) {
-        obj.scale.setScalar(1);
-        obj.position.set(
-          p.x + f.x * (j ? 2.16 : -2.16) - side * f.z,
-          1,
-          p.z + f.z * (j ? 2.16 : -2.16) + side * f.x,
-        );
-        obj.updateMatrix();
-        indicators.setMatrixAt(j, obj.matrix);
-      }
-      indicators.instanceMatrix.needsUpdate = true;
-    }
+    indicators.count = 0;
+    indicators.material.color.set(0xffa213).multiplyScalar(2.6);
     beam.position.copy(suv.position).addScaledVector(f, 2.25);
     beam.position.y = 1.1;
     beam.target.position.copy(suv.position).addScaledVector(f, 12);
     if (mode === "study") {
       const truck = pose(sim.cars[1]);
-      const aim = new T.Vector3((p.x + truck.x) / 2, 0, (p.z + truck.z) / 2);
+      const aim = new T.Vector3((p.x + truck.x) / 2, 1.7, (p.z + truck.z) / 2);
       const desired = aim
         .clone()
         .add(
-          new T.Vector3(-6, 34, 18).multiplyScalar(
-            camera.aspect < 1 ? 1.22 : 1,
+          new T.Vector3(-10, 15, 21).multiplyScalar(
+            Math.max(1, 1.22 / camera.aspect),
           ),
         );
       if (sim.time < 0.3) {
@@ -354,6 +410,19 @@ async function start() {
       camera.position.lerp(desired, ease);
       camera.lookAt(focus);
       if (sim.time > 8) view("follow");
+    } else if (mode === "map" && sim.search) {
+      camera.position.set(0, Math.max(280, 258 / camera.aspect), 45);
+      focus.set(0, 0, 0);
+      camera.lookAt(focus);
+    } else if (mode === "river") {
+      const angle = sim.time * 0.025;
+      camera.position.set(
+        -61 + Math.sin(angle) * 53,
+        34,
+        173 + Math.cos(angle) * 2,
+      );
+      focus.set(-46, 2, 126);
+      camera.lookAt(focus);
     } else if (mode === "orbit") {
       controls.update();
       focus.copy(controls.target);
@@ -365,7 +434,7 @@ async function start() {
       const dest = follow
         ? suv.position.clone().addScaledVector(f, -12).setY(6.6)
         : aim.clone().add(new T.Vector3(11, 48, 29));
-      const weight = 1 - Math.exp(-delta * 5);
+      const weight = running ? 1 - Math.exp(-delta * 5) : 1;
       camera.position.lerp(dest, weight);
       focus.lerp(aim, weight);
       camera.lookAt(focus);
@@ -397,6 +466,19 @@ async function start() {
         obj.updateMatrix();
         headlights.setMatrixAt(2 * i + j, obj.matrix);
       }
+      const side = turnSignal(v) * (v.type ? 1.04 : 0.84);
+      if (side && (sim.time + i * 0.11) % 0.72 < 0.38) {
+        for (const end of [-1, 1]) {
+          const reach = end * (v.length / 2 + 0.03);
+          obj.position.set(
+            x + dx * reach - dz * side,
+            0.91,
+            z + dz * reach + dx * side,
+          );
+          obj.updateMatrix();
+          indicators.setMatrixAt(indicators.count++, obj.matrix);
+        }
+      }
       obj.scale.set(4, 1, 1.66);
       obj.position.set(
         x + dx * (v.length / 2 + 4),
@@ -406,9 +488,28 @@ async function start() {
       obj.updateMatrix();
       pool.setMatrixAt(i, obj.matrix);
     });
+    indicators.instanceMatrix.needsUpdate = true;
     headlights.instanceMatrix.needsUpdate =
       pool.instanceMatrix.needsUpdate = true;
     camera.updateMatrixWorld();
+    pins.forEach((pin, i) => {
+      const frame = sim.search;
+      pin.hidden = mode !== "map" || !frame;
+      if (pin.hidden) return;
+      const ndc = nodes[i].clone().project(camera),
+        visit = frame.visited.indexOf(i) + 1;
+      pin.style.left = (1 + ndc.x) * 50 + "%";
+      pin.style.top = (1 - ndc.y) * 50 + "%";
+      pin.dataset.state =
+        i === frame.current
+          ? "current"
+          : visit
+            ? "visited"
+            : frame.pending.includes(i)
+              ? "waiting"
+              : "";
+      pin.textContent = (visit ? visit + " · " : "") + names[i];
+    });
     for (const [k, i] of [
       ["ident", 0],
       ["other", 1],
@@ -426,11 +527,15 @@ async function start() {
     }
     city(sim, night);
     fleet(cars, camera);
-    if (now - last > 130) {
+    if (now - last > 130 || !running) {
       report(c);
       last = now;
     }
-    renderer.render(scene, camera);
+    // Keep the overhead lesson map readable above the fog layer.
+    const fog = scene.fog;
+    if (mode === "map") scene.fog = null;
+    fx.render(night);
+    scene.fog = fog;
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
